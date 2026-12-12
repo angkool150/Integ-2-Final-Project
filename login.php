@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/auth.php';
+require_guest();
+
+$pageTitle = 'Sign In';
+$layout = 'auth';
+$retryAfter = login_rate_limit_remaining();
+
+require __DIR__ . '/includes/header.php';
+?>
+
+<nav class="auth-nav">
+    <a href="<?= e(base_url('index.php')) ?>" class="auth-brand">
+        <img src="<?= e(base_url('assets/images/logo.svg')) ?>" alt="ABISO logo" width="32" height="32">
+        <span>ABISO</span>
+    </a>
+    <a href="<?= e(base_url('index.php')) ?>" class="btn btn-secondary btn-sm">Back to Home</a>
+</nav>
+
+<main class="auth-wrap">
+    <div class="auth-card">
+        <h1>Welcome back</h1>
+        <p class="auth-sub">Sign in to your resident or administrator account.</p>
+
+        <div id="loginAlert" class="alert-banner alert-banner-emergency is-hidden" role="alert"></div>
+
+        <form id="loginForm" novalidate>
+            <div class="form-group">
+                <label class="form-label" for="email">Email Address</label>
+                <input type="email" id="email" name="email" class="form-control" placeholder="you@abiso.local" required autocomplete="email">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="password">Password</label>
+                <input type="password" id="password" name="password" class="form-control" placeholder="Enter your password" required autocomplete="current-password">
+            </div>
+
+            <button type="submit" id="loginSubmit" class="btn btn-primary btn-block btn-lg mt-2">
+                Sign In
+            </button>
+        </form>
+
+        <p class="text-muted mt-2" style="text-align: center; font-size: 0.87rem;">
+            New resident? <a href="<?= e(base_url('register.php')) ?>"><strong>Create an account</strong></a>
+        </p>
+
+        <div class="demo-box">
+            <div><strong>Presentation Demo Accounts</strong></div>
+            <div>Admin: <code>admin@abiso.local</code> / <code>Admin123!</code></div>
+            <div>Resident: <code>juan@abiso.local</code> / <code>Resident123!</code></div>
+            <div class="demo-fill-row">
+                <button type="button" class="btn btn-secondary btn-sm" id="fillAdminBtn">Fill Admin</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="fillResidentBtn">Fill Resident</button>
+            </div>
+        </div>
+    </div>
+</main>
+
+<?php
+$initialRetryAfter = (int) $retryAfter;
+$extraScript = <<<HTML
+<script>
+(function () {
+    const form = document.getElementById('loginForm');
+    const alertBox = document.getElementById('loginAlert');
+    const submitBtn = document.getElementById('loginSubmit');
+    const fillAdminBtn = document.getElementById('fillAdminBtn');
+    const fillResidentBtn = document.getElementById('fillResidentBtn');
+    const lockableControls = [form.email, form.password, submitBtn, fillAdminBtn, fillResidentBtn].filter(Boolean);
+    const initialRetryAfter = {$initialRetryAfter};
+    let lockoutTimer = null;
+
+    function setLockedState(locked) {
+        lockableControls.forEach((el) => {
+            el.disabled = locked;
+        });
+    }
+
+    function startLockoutCountdown(seconds) {
+        if (lockoutTimer) {
+            clearInterval(lockoutTimer);
+            lockoutTimer = null;
+        }
+        let sec = Math.max(1, Math.ceil(Number(seconds) || 60));
+
+        const tick = () => {
+            if (sec <= 0) {
+                clearInterval(lockoutTimer);
+                lockoutTimer = null;
+                setLockedState(false);
+                submitBtn.textContent = 'Sign In';
+                alertBox.classList.add('is-hidden');
+                return;
+            }
+            setLockedState(true);
+            submitBtn.textContent = 'Wait ' + sec + 's';
+            alertBox.textContent = 'Too many failed login attempts. Please wait ' + sec + 's before trying again.';
+            alertBox.classList.remove('is-hidden');
+            sec -= 1;
+        };
+
+        tick();
+        lockoutTimer = setInterval(tick, 1000);
+    }
+
+    if (initialRetryAfter > 0) {
+        startLockoutCountdown(initialRetryAfter);
+    }
+
+    fillAdminBtn?.addEventListener('click', () => {
+        form.email.value = 'admin@abiso.local';
+        form.password.value = 'Admin123!';
+    });
+    fillResidentBtn?.addEventListener('click', () => {
+        form.email.value = 'juan@abiso.local';
+        form.password.value = 'Resident123!';
+    });
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (lockoutTimer) return;
+        alertBox.classList.add('is-hidden');
+
+        const email = form.email.value.trim();
+        const password = form.password.value;
+        if (!email || !password) {
+            alertBox.textContent = 'Please enter your email and password.';
+            alertBox.classList.remove('is-hidden');
+            return;
+        }
+
+        Abiso.setLoading(submitBtn, true, 'Signing in...');
+        try {
+            const res = await Abiso.api('api/auth/login.php', {
+                method: 'POST',
+                body: { email, password },
+            });
+            window.location.href = res.redirect;
+        } catch (err) {
+            Abiso.setLoading(submitBtn, false);
+            if (err.status === 429 && err.payload && err.payload.retry_after) {
+                startLockoutCountdown(Number(err.payload.retry_after));
+            } else {
+                alertBox.textContent = err.message;
+                alertBox.classList.remove('is-hidden');
+            }
+        }
+    });
+})();
+</script>
+HTML;
+
+require __DIR__ . '/includes/footer.php';
