@@ -21,15 +21,18 @@ $body = read_json_body();
 $email = strtolower(clean_string($body['email'] ?? '', 160));
 $password = (string) ($body['password'] ?? '');
 
-if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || $password === '') {
-    json_error('Please enter a valid email address and password.', 400);
+if ($email === '' || $password === '') {
+    json_error('Please enter your email address and password.', 400);
 }
 
 try {
-    $conn = Database::getInstance()->getConnection();
-    $stmt = $conn->prepare('SELECT id, full_name, email, password, role FROM users WHERE email = :email LIMIT 1');
-    $stmt->execute([':email' => $email]);
-    $user = $stmt->fetch();
+    $user = false;
+    if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $conn = Database::getInstance()->getConnection();
+        $stmt = $conn->prepare('SELECT id, full_name, email, password, role FROM users WHERE email = :email LIMIT 1');
+        $stmt->execute([':email' => $email]);
+        $user = $stmt->fetch();
+    }
 
     if (!$user || !password_verify($password, (string) $user['password'])) {
         $state = login_rate_limit_record_failure();

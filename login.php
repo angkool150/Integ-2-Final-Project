@@ -79,6 +79,12 @@ $extraScript = <<<HTML
         });
     }
 
+    function formatCountdown(sec) {
+        const mins = Math.floor(sec / 60);
+        const secs = sec % 60;
+        return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+    }
+
     function startLockoutCountdown(seconds) {
         if (lockoutTimer) {
             clearInterval(lockoutTimer);
@@ -95,9 +101,10 @@ $extraScript = <<<HTML
                 alertBox.classList.add('is-hidden');
                 return;
             }
+            const formatted = formatCountdown(sec);
             setLockedState(true);
-            submitBtn.textContent = 'Wait ' + sec + 's';
-            alertBox.textContent = 'Too many failed login attempts. Please wait ' + sec + 's before trying again.';
+            submitBtn.textContent = 'Locked (' + formatted + ')';
+            alertBox.innerHTML = '<div><strong>Too many failed login attempts</strong><div style="font-size: 0.9rem; margin-top: 2px;">Login is locked. Try again in <strong style="font-variant-numeric: tabular-nums;">' + formatted + '</strong>.</div></div>';
             alertBox.classList.remove('is-hidden');
             sec -= 1;
         };
@@ -141,8 +148,8 @@ $extraScript = <<<HTML
             window.location.href = res.redirect;
         } catch (err) {
             Abiso.setLoading(submitBtn, false);
-            if (err.status === 429 && err.payload && err.payload.retry_after) {
-                startLockoutCountdown(Number(err.payload.retry_after));
+            if (err.status === 429) {
+                startLockoutCountdown(Number(err.payload?.retry_after) || 60);
             } else {
                 alertBox.textContent = err.message;
                 alertBox.classList.remove('is-hidden');

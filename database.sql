@@ -16,6 +16,7 @@ CREATE DATABASE IF NOT EXISTS abiso_db
 USE abiso_db;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS login_attempts;
 DROP TABLE IF EXISTS report_status;
 DROP TABLE IF EXISTS outage_reports;
 DROP TABLE IF EXISTS notifications;
@@ -152,6 +153,16 @@ CREATE TABLE report_status (
     CONSTRAINT fk_report_status_admin
         FOREIGN KEY (admin_id) REFERENCES users (id)
         ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 8. login_attempts (IP-based login rate limiting)
+-- ----------------------------------------------------------------------------
+CREATE TABLE login_attempts (
+    ip_address VARCHAR(45) NOT NULL PRIMARY KEY,
+    attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    locked_until INT UNSIGNED NULL DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================

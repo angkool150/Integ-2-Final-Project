@@ -19,14 +19,20 @@ function init_session(): void
 
     session_set_cookie_params([
         'lifetime' => 0,
-        'path' => base_url() . '/',
+        'path' => '/',
         'domain' => '',
         'secure' => $isHttps,
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
 
-    session_name('ABISO_SESSID');
+    if (isset($_COOKIE['ABISO_SESSID']) && !headers_sent()) {
+        foreach ([base_url() . '/', '/'] as $legacyPath) {
+            setcookie('ABISO_SESSID', '', time() - 42000, $legacyPath, '', $isHttps, true);
+        }
+    }
+
+    session_name('ABISO_SESSION');
     session_start();
 }
 

@@ -297,6 +297,8 @@ check($r['status'] === 200, 'Cleanup: Admin deletes temporary verification resid
 // ---------------------------------------------------------------------------
 // 9. Login Rate Limiter (5 failed tries -> 60s lockout)
 // ---------------------------------------------------------------------------
+$db1->getConnection()->exec("DELETE FROM login_attempts WHERE ip_address IN ('127.0.0.1', '::1')");
+
 $rateLimitClient = new HttpClient($baseUrl);
 for ($attempt = 1; $attempt <= 4; $attempt++) {
     $expectedRemaining = 5 - $attempt;
@@ -325,5 +327,7 @@ $r = $rateLimitClient->request('POST', 'api/auth/login.php', [
     'password' => 'Resident123!',
 ]);
 check($r['status'] === 429, 'Locked-out client blocked with 429 even with valid credentials');
+
+$db1->getConnection()->exec("DELETE FROM login_attempts WHERE ip_address IN ('127.0.0.1', '::1')");
 
 echo "\nALL {$passed} CHECKS PASSED!\n";

@@ -209,7 +209,7 @@
                 item.addEventListener('click', () => {
                     const id = Number(item.dataset.notifId);
                     if (id > 0) {
-                        api('api/notifications/index.php', { method: 'PUT', body: { id } }).catch(() => {});
+                        api('api/notifications/index.php', { method: 'PUT', body: { id } }).catch(() => { });
                     }
                 });
             });

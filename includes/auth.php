@@ -117,31 +117,61 @@ function require_guest(): void
 const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_LOCKOUT_SECONDS = 60;
 
-// shortcut: session-scoped rate limit resets if cookies are cleared; swap to DB/IP store for multi-session enforcement.
+function login_client_ip(): string
+{
+    return substr((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'), 0, 45);
+}
+
 function login_rate_limit_remaining(): int
 {
-    init_session();
-    $state = $_SESSION['login_rate_limit'] ?? null;
-    if (!is_array($state) || !isset($state['locked_until'])) {
+    $conn = Database::getInstance()->getConnection();
+    $stmt = $conn->prepare('SELECT locked_until FROM login_attempts WHERE ip_address = :ip LIMIT 1');
+    $stmt->execute([':ip' => login_client_ip()]);
+    $lockedUntil = $stmt->fetchColumn();
+
+    if ($lockedUntil === false || $lockedUntil === null) {
         return 0;
     }
-    $remaining = (int) $state['locked_until'] - time();
+
+    $remaining = (int) $lockedUntil - time();
     if ($remaining <= 0) {
-        unset($_SESSION['login_rate_limit']);
+        login_rate_limit_reset();
         return 0;
     }
+
     return $remaining;
 }
 
 function login_rate_limit_record_failure(): array
 {
-    init_session();
-    $attempts = (int) ($_SESSION['login_rate_limit']['attempts'] ?? 0) + 1;
-    if ($attempts >= LOGIN_MAX_ATTEMPTS) {
-        $_SESSION['login_rate_limit'] = [
-            'attempts' => LOGIN_MAX_ATTEMPTS,
-            'locked_until' => time() + LOGIN_LOCKOUT_SECONDS,
-        ];
+    $conn = Database::getInstance()->getConnection();
+    $ip = login_client_ip();
+
+    $stmt = $conn->prepare('SELECT attempts, locked_until FROM login_attempts WHERE ip_address = :ip LIMIT 1');
+    $stmt->execute([':ip' => $ip]);
+    $row = $stmt->fetch();
+
+    $attempts = ($row && $row['locked_until'] !== null && (int) $row['locked_until'] <= time())
+        ? 0
+        : (int) ($row['attempts'] ?? 0);
+
+    $attempts++;
+    $isLocked = $attempts >= LOGIN_MAX_ATTEMPTS;
+    $lockedUntil = $isLocked ? time() + LOGIN_LOCKOUT_SECONDS : null;
+    $storedAttempts = $isLocked ? LOGIN_MAX_ATTEMPTS : $attempts;
+
+    $upsert = $conn->prepare(
+        'INSERT INTO login_attempts (ip_address, attempts, locked_until)
+         VALUES (:ip, :attempts, :locked_until)
+         ON DUPLICATE KEY UPDATE attempts = VALUES(attempts), locked_until = VALUES(locked_until)'
+    );
+    $upsert->execute([
+        ':ip' => $ip,
+        ':attempts' => $storedAttempts,
+        ':locked_until' => $lockedUntil,
+    ]);
+
+    if ($isLocked) {
         return [
             'attempts' => LOGIN_MAX_ATTEMPTS,
             'remaining_attempts' => 0,
@@ -149,7 +179,6 @@ function login_rate_limit_record_failure(): array
         ];
     }
 
-    $_SESSION['login_rate_limit'] = ['attempts' => $attempts];
     return [
         'attempts' => $attempts,
         'remaining_attempts' => LOGIN_MAX_ATTEMPTS - $attempts,
@@ -159,6 +188,7 @@ function login_rate_limit_record_failure(): array
 
 function login_rate_limit_reset(): void
 {
-    init_session();
-    unset($_SESSION['login_rate_limit']);
+    $conn = Database::getInstance()->getConnection();
+    $stmt = $conn->prepare('DELETE FROM login_attempts WHERE ip_address = :ip');
+    $stmt->execute([':ip' => login_client_ip()]);
 }
