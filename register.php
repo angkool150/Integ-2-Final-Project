@@ -5,107 +5,97 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_guest();
 
-$pageTitle = 'Create Account';
+$pageTitle = 'Create account';
 $layout = 'auth';
 $barangays = [];
+
 try {
     $barangays = get_all_barangays();
 } catch (Throwable $e) {
-    error_log('Register barangays load error: ' . $e->getMessage());
+    error_log('Register load error: ' . $e->getMessage());
 }
 
 require __DIR__ . '/includes/header.php';
 ?>
 
-<nav class="auth-nav">
-    <a href="<?= e(base_url('index.php')) ?>" class="auth-brand">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E01A4F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
-            <path d="M10.3 21a2 2 0 0 0 3.4 0"></path>
-        </svg>
-        <span>Abiso</span>
-    </a>
-    <div style="display: flex; align-items: center; gap: 8px;">
-        <a href="<?= e(base_url('index.php')) ?>" class="btn btn-secondary btn-sm">Back to Home</a>
-        <a href="<?= e(base_url('login.php')) ?>" class="btn btn-primary btn-sm">Sign In</a>
-    </div>
-</nav>
-
 <main class="auth-wrap">
     <div class="auth-split-card">
-        <aside class="auth-brand-panel" aria-label="Resident benefits">
+        <aside class="auth-brand-panel" aria-label="About Abiso">
+            <a href="<?= e(base_url('index.php')) ?>" class="brand-link" style="justify-content: flex-start;">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#E01A4F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/>
+                </svg>
+                <span class="brand-name" style="font-size: 28px;">Abiso</span>
+            </a>
+
             <div>
-                <span class="land-eyebrow" style="margin-bottom: 6px;">Resident Portal</span>
-                <h2>Never miss an outage <span>again.</span></h2>
-                <p>Register in under a minute, pick your barangay, and get timely alerts before scheduled or emergency power interruptions happen.</p>
-                <ul class="auth-feature-list">
-                    <li><span class="auth-feature-check">&#10003;</span><span>Targeted alerts for your exact barangay</span></li>
-                    <li><span class="auth-feature-check">&#10003;</span><span>Switch your subscribed barangay anytime</span></li>
-                    <li><span class="auth-feature-check">&#10003;</span><span>Report unannounced blackouts in seconds</span></li>
-                </ul>
+                <h2 style="margin-bottom: 0;">Pick your barangay. <span>Stay ready.</span></h2>
             </div>
-            <div class="auth-coverage-pill">
-                <span style="width: 8px; height: 8px; border-radius: 50%; background: #E01A4F;"></span>
-                <span>Free for all Mati City residents</span>
-            </div>
+
+            <div class="auth-brand-foot">Community Power Interruption Alert System</div>
         </aside>
 
         <section class="auth-form-panel">
-            <h1>Create Resident Account</h1>
-            <p class="auth-sub">Fill in your details below to start receiving power advisories.</p>
+            <form id="registerForm" class="auth-form-inner" novalidate>
+                <nav class="auth-mode-switch" aria-label="Account">
+                    <a href="<?= e(base_url('login.php')) ?>" class="auth-mode-tab">Log in</a>
+                    <a href="<?= e(base_url('register.php')) ?>" class="auth-mode-tab is-active" aria-current="page">Sign up</a>
+                </nav>
 
-            <div id="registerAlert" class="alert-banner alert-banner-emergency is-hidden" role="alert"></div>
+                <h1>Create your account</h1>
+                <p class="auth-sub">It takes less than a minute.</p>
 
-            <form id="registerForm" novalidate>
+                <div id="registerAlert" class="alert-banner alert-banner-emergency is-hidden" role="alert" style="margin-bottom: 0;"></div>
+
                 <div class="form-group">
                     <label class="form-label" for="full_name">Full name</label>
-                    <input type="text" id="full_name" name="full_name" class="form-control" placeholder="e.g. Juan Dela Cruz" required>
+                    <input type="text" id="full_name" name="full_name" class="form-control" required autocomplete="name">
                 </div>
 
                 <div class="form-group">
                     <label class="form-label" for="email">Email address</label>
-                    <input type="email" id="email" name="email" class="form-control" placeholder="you@example.com" required autocomplete="email">
+                    <input type="email" id="email" name="email" class="form-control" required autocomplete="email">
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label" for="barangay_id">Subscribe to barangay (optional)</label>
+                    <label class="form-label" for="barangay_id">Barangay</label>
                     <select id="barangay_id" name="barangay_id" class="form-control">
-                        <option value="">— Select later from dashboard —</option>
+                        <option value="">Choose your barangay</option>
                         <?php foreach ($barangays as $b): ?>
-                            <option value="<?= (int) $b['id'] ?>"><?= e($b['barangay_name']) ?></option>
+                            <?php $shortB = preg_replace('/^Barangay\s+/i', '', $b['barangay_name']); ?>
+                            <option value="<?= (int) $b['id'] ?>" data-bname="<?= e($b['barangay_name']) ?>"><?= e($shortB) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
 
-                <div class="form-grid">
+                <div class="form-grid" style="gap: 12px;">
                     <div class="form-group">
                         <label class="form-label" for="password">Password</label>
-                        <input type="password" id="password" name="password" class="form-control" placeholder="Min. 8 characters" required autocomplete="new-password">
+                        <div class="pw-input-wrap">
+                            <input type="password" id="password" name="password" class="form-control" required autocomplete="new-password">
+                            <button type="button" class="pw-inline-toggle" data-toggle-target="password" aria-pressed="false">Show</button>
+                        </div>
                     </div>
                     <div class="form-group">
                         <label class="form-label" for="confirm_password">Confirm password</label>
-                        <input type="password" id="confirm_password" name="confirm_password" class="form-control" placeholder="Re-enter password" required autocomplete="new-password">
+                        <div class="pw-input-wrap">
+                            <input type="password" id="confirm_password" name="confirm_password" class="form-control" required autocomplete="new-password">
+                            <button type="button" class="pw-inline-toggle" data-toggle-target="confirm_password" aria-pressed="false">Show</button>
+                        </div>
                     </div>
                 </div>
 
-                <label class="show-pass-row">
-                    <input type="checkbox" id="showRegPass">
-                    <span>Show passwords</span>
-                </label>
-
-                <div class="pw-rules" style="margin-bottom: 16px;">
-                    <span class="pw-rule" id="regRuleLen"><span id="regRuleLenIcon">&#9675;</span> At least 8 characters</span>
-                    <span class="pw-rule" id="regRuleMatch"><span id="regRuleMatchIcon">&#9675;</span> Passwords match</span>
+                <div class="pw-strength-bars" id="pwStrengthBars" aria-hidden="true">
+                    <span></span><span></span><span></span>
                 </div>
+                <small class="form-hint" id="pwStrengthHint" style="margin-top: -10px;" aria-live="polite">Use at least 8 characters.</small>
 
-                <button type="submit" id="registerSubmit" class="btn-rect-accent" style="width: 100%; min-height: 46px;">
-                    Create Account
-                </button>
+                <button type="submit" id="registerSubmit" class="auth-submit-btn">Create account</button>
+
+                <p style="margin: 0; text-align: center;">
+                    <a href="<?= e(base_url('index.php')) ?>" class="auth-back-link">&larr; Back to home</a>
+                </p>
             </form>
-
-            <p class="text-muted mt-2" style="text-align: center; font-size: 0.9rem;">
-                Already have an account? <a href="<?= e(base_url('login.php')) ?>"><strong>Sign in</strong></a>
-            </p>
         </section>
     </div>
 </main>
@@ -117,31 +107,28 @@ $extraScript = <<<'HTML'
     const form = document.getElementById('registerForm');
     const alertBox = document.getElementById('registerAlert');
     const submitBtn = document.getElementById('registerSubmit');
-    const showRegPass = document.getElementById('showRegPass');
-    const ruleLen = document.getElementById('regRuleLen');
-    const ruleLenIcon = document.getElementById('regRuleLenIcon');
-    const ruleMatch = document.getElementById('regRuleMatch');
-    const ruleMatchIcon = document.getElementById('regRuleMatchIcon');
+    const meterSpans = Array.from(document.querySelectorAll('#pwStrengthBars span'));
+    const strengthHint = document.getElementById('pwStrengthHint');
 
-    function syncRules() {
-        const p = form.password.value;
-        const c = form.confirm_password.value;
-        const lenOk = p.length >= 8;
-        const matchOk = p.length > 0 && p === c;
-        ruleLen.classList.toggle('is-met', lenOk);
-        ruleLenIcon.innerHTML = lenOk ? '&#10003;' : '&#9675;';
-        ruleMatch.classList.toggle('is-met', matchOk);
-        ruleMatchIcon.innerHTML = matchOk ? '&#10003;' : '&#9675;';
-    }
-
-    form.password.addEventListener('input', syncRules);
-    form.confirm_password.addEventListener('input', syncRules);
-
-    showRegPass?.addEventListener('change', () => {
-        const t = showRegPass.checked ? 'text' : 'password';
-        form.password.type = t;
-        form.confirm_password.type = t;
+    document.querySelectorAll('.pw-inline-toggle[data-toggle-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const input = document.getElementById(btn.dataset.toggleTarget);
+            if (!input) return;
+            const isPw = input.type === 'password';
+            input.type = isPw ? 'text' : 'password';
+            btn.textContent = isPw ? 'Hide' : 'Show';
+            btn.setAttribute('aria-pressed', isPw ? 'true' : 'false');
+        });
     });
+
+    form.password.addEventListener('input', () => {
+        const v = form.password.value;
+        const n = v.length < 8 ? (v ? 1 : 0) : (/\d/.test(v) && /[a-z]/i.test(v) ? 3 : 2);
+        meterSpans.forEach((x, i) => x.classList.toggle('on', i < n));
+        strengthHint.textContent = ['Use at least 8 characters.', 'Too short', 'Good. Add a number to make it stronger.', 'Strong password'][n];
+    });
+
+    form.addEventListener('input', () => alertBox.classList.add('is-hidden'));
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -157,11 +144,13 @@ $extraScript = <<<'HTML'
         };
 
         if (payload.password.length < 8) {
-            Abiso.showFieldErrors(form, { password: 'Password must be at least 8 characters.' });
+            alertBox.textContent = 'Your password needs at least 8 characters.';
+            alertBox.classList.remove('is-hidden');
             return;
         }
         if (payload.password !== payload.confirm_password) {
-            Abiso.showFieldErrors(form, { confirm_password: 'Passwords do not match.' });
+            alertBox.textContent = "The two passwords don't match.";
+            alertBox.classList.remove('is-hidden');
             return;
         }
 
