@@ -18,7 +18,7 @@ require __DIR__ . '/../includes/header.php';
         <p class="page-subtitle">Publish scheduled maintenance or emergency power interruption advisories and update their status.</p>
     </div>
     <div class="page-actions">
-        <a href="<?= e(base_url('admin/create-announcement.php')) ?>" class="btn btn-primary">
+        <a href="<?= e(base_url('admin/create-announcement.php')) ?>" class="btn btn-accent">
             <?= icon('plus', 16) ?> Create Power Announcement
         </a>
     </div>

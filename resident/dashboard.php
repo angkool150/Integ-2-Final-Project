@@ -6,261 +6,463 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 
 $user = require_role('resident');
-$pageTitle = 'Resident Dashboard';
+$pageTitle = 'Dashboard';
 $activeNav = 'dashboard';
 
 $conn = Database::getInstance()->getConnection();
 $subscription = get_user_subscription((int) $user['id']);
 $barangayId = $subscription ? (int) $subscription['barangay_id'] : null;
 
-$emergencyAnnouncements = [];
-$activePowerInterruptions = [];
-$recentAnnouncements = [];
-
+$activeAnnouncements = [];
 if ($barangayId !== null) {
-    $emStmt = $conn->prepare(
+    $stmt = $conn->prepare(
         "SELECT a.*, b.barangay_name
          FROM announcements a
          INNER JOIN barangays b ON b.id = a.barangay_id
-         WHERE a.barangay_id = :bid AND a.announcement_type = 'Emergency' AND a.status IN ('Ongoing', 'Upcoming')
-         ORDER BY a.created_at DESC
-         LIMIT 4"
+         WHERE a.barangay_id = :bid AND a.status IN ('Ongoing', 'Upcoming')
+         ORDER BY
+            CASE WHEN a.status = 'Ongoing' AND a.announcement_type = 'Emergency' THEN 0
+                 WHEN a.status = 'Ongoing' THEN 1
+                 WHEN a.announcement_type = 'Emergency' THEN 2
+                 ELSE 3 END,
+            a.start_datetime ASC
+         LIMIT 10"
     );
-    $emStmt->execute([':bid' => $barangayId]);
-    $emergencyAnnouncements = $emStmt->fetchAll();
-
-    $actStmt = $conn->prepare(
-        "SELECT a.*, b.barangay_name
-         FROM announcements a
-         INNER JOIN barangays b ON b.id = a.barangay_id
-         WHERE a.barangay_id = :bid AND a.status IN ('Upcoming', 'Ongoing')
-         ORDER BY CASE WHEN a.announcement_type = 'Emergency' THEN 0 ELSE 1 END, a.start_datetime ASC
-         LIMIT 4"
-    );
-    $actStmt->execute([':bid' => $barangayId]);
-    $activePowerInterruptions = $actStmt->fetchAll();
-
-    $latStmt = $conn->prepare(
-        "SELECT a.*, b.barangay_name
-         FROM announcements a
-         INNER JOIN barangays b ON b.id = a.barangay_id
-         WHERE a.barangay_id = :bid
-         ORDER BY a.created_at DESC
-         LIMIT 5"
-    );
-    $latStmt->execute([':bid' => $barangayId]);
-    $recentAnnouncements = $latStmt->fetchAll();
+    $stmt->execute([':bid' => $barangayId]);
+    $activeAnnouncements = $stmt->fetchAll();
 } else {
-    $recentAnnouncements = $conn->query(
+    $activeAnnouncements = $conn->query(
         "SELECT a.*, b.barangay_name
          FROM announcements a
          INNER JOIN barangays b ON b.id = a.barangay_id
-         ORDER BY a.created_at DESC
-         LIMIT 5"
+         WHERE a.status IN ('Ongoing', 'Upcoming')
+         ORDER BY
+            CASE WHEN a.status = 'Ongoing' AND a.announcement_type = 'Emergency' THEN 0
+                 WHEN a.status = 'Ongoing' THEN 1
+                 ELSE 2 END,
+            a.start_datetime ASC
+         LIMIT 10"
     )->fetchAll();
 }
 
-$notifStmt = $conn->prepare(
-    'SELECT n.id, n.announcement_id, n.message, n.is_read, n.created_at, b.barangay_name
-     FROM notifications n
-     INNER JOIN announcements a ON a.id = n.announcement_id
-     INNER JOIN barangays b ON b.id = a.barangay_id
-     WHERE n.user_id = :uid
-     ORDER BY n.created_at DESC
-     LIMIT 5'
-);
-$notifStmt->execute([':uid' => $user['id']]);
-$recentNotifications = $notifStmt->fetchAll();
+// Primary hero advisory (prefer Ongoing, else next Upcoming)
+$heroAdvisory = $activeAnnouncements[0] ?? null;
+$heroMode = 'clear';
+$heroTargetTs = null;
+$heroStatusText = 'Power is operating normally';
+$heroSubText = $subscription
+    ? 'No ongoing or upcoming interruptions in ' . $subscription['barangay_name']
+    : 'No active interruptions reported right now';
 
-$unreadTotal = get_unread_notification_count((int) $user['id']);
-$myReportCountStmt = $conn->prepare('SELECT COUNT(*) FROM outage_reports WHERE user_id = :uid');
-$myReportCountStmt->execute([':uid' => $user['id']]);
-$myReportCount = (int) $myReportCountStmt->fetchColumn();
+if ($heroAdvisory) {
+    $isOngoing = ($heroAdvisory['status'] === 'Ongoing');
+    $isEm = ($heroAdvisory['announcement_type'] === 'Emergency');
+    if ($isOngoing) {
+        $heroMode = $isEm ? 'emergency' : 'scheduled';
+        $heroTargetTs = strtotime($heroAdvisory['end_datetime']);
+        $heroStatusText = $subscription
+            ? 'Power is out in your barangay'
+            : 'Ongoing power interruption in ' . $heroAdvisory['barangay_name'];
+        $heroSubText = 'until power is expected back, at ' . date('g:i A', $heroTargetTs);
+    } else {
+        $heroMode = $isEm ? 'emergency' : 'scheduled';
+        $heroTargetTs = strtotime($heroAdvisory['start_datetime']);
+        $heroStatusText = $isEm ? 'Upcoming emergency advisory' : 'Upcoming scheduled interruption';
+        $heroSubText = 'until interruption begins, on ' . date('M j \a\t g:i A', $heroTargetTs);
+    }
+}
+
+$nowTs = time();
+$diffSec = $heroTargetTs ? max(0, $heroTargetTs - $nowTs) : 0;
+$initHours = intdiv($diffSec, 3600);
+$initMins = intdiv($diffSec % 3600, 60);
+
+// Group announcements into Today and Tomorrow (6 AM - 8 PM timeline scale)
+$todayYmd = date('Y-m-d');
+$tomorrowYmd = date('Y-m-d', strtotime('+1 day'));
+$todayBars = [];
+$tomorrowBars = [];
+$nextScheduled = null;
+
+foreach ($activeAnnouncements as $a) {
+    $startYmd = date('Y-m-d', strtotime($a['start_datetime']));
+    if ($startYmd === $todayYmd) {
+        $todayBars[] = $a;
+    } elseif ($startYmd === $tomorrowYmd) {
+        $tomorrowBars[] = $a;
+    }
+    if ($nextScheduled === null && $a['announcement_type'] === 'Scheduled') {
+        $nextScheduled = $a;
+    }
+}
+
+// Helper to compute left% and width% on a 6:00 AM (360m) to 8:00 PM (1200m) scale (span = 840m)
+function timeline_bar_bounds(string $startDt, string $endDt): array
+{
+    $minStart = 6 * 60;  // 6:00 AM
+    $maxEnd = 20 * 60;   // 8:00 PM
+    $span = $maxEnd - $minStart;
+
+    $sTs = strtotime($startDt);
+    $eTs = strtotime($endDt);
+    $sMin = ((int) date('G', $sTs)) * 60 + (int) date('i', $sTs);
+    $eMin = ((int) date('G', $eTs)) * 60 + (int) date('i', $eTs);
+    if ($eMin <= $sMin) {
+        $eMin = min($maxEnd, $sMin + 120);
+    }
+
+    $clampedS = max($minStart, min($maxEnd - 60, $sMin));
+    $clampedE = max($clampedS + 60, min($maxEnd, $eMin));
+
+    $leftPct = (($clampedS - $minStart) / $span) * 100;
+    $widthPct = (($clampedE - $clampedS) / $span) * 100;
+
+    return [round($leftPct, 2), round(max(14, $widthPct), 2)];
+}
+
+$nowMin = ((int) date('G')) * 60 + (int) date('i');
+$showNowLine = ($nowMin >= 360 && $nowMin <= 1200);
+$nowLeftPct = $showNowLine ? round((($nowMin - 360) / 840) * 100, 2) : null;
+$nowLabel = 'Now ' . date('g:i');
+
+// Latest outage report for this resident
+$repStmt = $conn->prepare(
+    'SELECT r.*, b.barangay_name
+     FROM outage_reports r
+     INNER JOIN barangays b ON b.id = r.barangay_id
+     WHERE r.user_id = :uid
+     ORDER BY r.created_at DESC
+     LIMIT 1'
+);
+$repStmt->execute([':uid' => $user['id']]);
+$latestReport = $repStmt->fetch() ?: null;
+
+$unplugSub = $nextScheduled
+    ? 'Before ' . date('g:i A', strtotime($nextScheduled['start_datetime'])) . (date('Y-m-d', strtotime($nextScheduled['start_datetime'])) === $tomorrowYmd ? ' tomorrow' : ' on ' . date('M j', strtotime($nextScheduled['start_datetime'])))
+    : 'Before the next scheduled maintenance';
 
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<div class="page-header">
-    <div>
-        <h2>Welcome, <?= e($user['full_name']) ?></h2>
-        <p class="page-subtitle">Stay informed about scheduled maintenance and emergency power interruptions in your barangay.</p>
-    </div>
-    <div class="page-actions">
-        <a href="<?= e(base_url('resident/report-outage.php')) ?>" class="btn btn-accent">
-            <?= icon('alert', 16) ?> Report a Power Outage
-        </a>
-    </div>
-</div>
-
-<?php if (!$subscription): ?>
-    <div class="alert-banner alert-banner-warning">
-        <div style="flex: 1;">
-            <strong>No Barangay Selected Yet</strong>
-            <div style="font-size: 0.87rem; margin-top: 2px;">
-                Subscribe to your barangay so you automatically receive power interruption notifications for your area.
+<div class="res-dash-stack">
+    <!-- Hero Live Outage Countdown Banner -->
+    <section class="outage-hero <?= $heroMode === 'scheduled' ? 'is-scheduled' : ($heroMode === 'clear' ? 'is-clear' : '') ?>"
+             data-countdown-target="<?= $heroTargetTs ? (int) $heroTargetTs : '' ?>">
+        <div>
+            <div class="hero-status-pill">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span><?= e($heroStatusText) ?></span>
             </div>
-        </div>
-        <a href="<?= e(base_url('resident/subscriptions.php')) ?>" class="btn btn-primary btn-sm">Choose Barangay</a>
-    </div>
-<?php endif; ?>
 
-<?php if ($emergencyAnnouncements): ?>
-    <div class="alert-banner alert-banner-emergency">
-        <div style="flex: 1;">
-            <strong>Active Emergency Power Alert<?= count($emergencyAnnouncements) > 1 ? 's' : '' ?> in <?= e($subscription['barangay_name']) ?></strong>
-            <?php foreach ($emergencyAnnouncements as $em): ?>
-                <div style="margin-top: 0.45rem; font-size: 0.88rem;">
-                    <?= render_badge('Emergency') ?>
-                    <a href="<?= e(base_url('resident/announcement-details.php?id=' . $em['id'])) ?>" style="color: #7F1D1D; font-weight: 700; margin-left: 0.35rem;">
-                        <?= e($em['title']) ?>
-                    </a>
-                    <span style="font-size: 0.8rem; opacity: 0.85;"> · <?= e(format_datetime($em['start_datetime'])) ?></span>
+            <?php if ($heroAdvisory && $heroTargetTs): ?>
+                <div class="hero-countdown" id="heroCountdown" aria-live="polite">
+                    <span><span id="cdHours"><?= $initHours ?></span><span class="hero-countdown-unit">h</span></span>
+                    <span><span id="cdMins"><?= str_pad((string) $initMins, 2, '0', STR_PAD_LEFT) ?></span><span class="hero-countdown-unit">m</span></span>
                 </div>
-            <?php endforeach; ?>
-        </div>
-    </div>
-<?php endif; ?>
-
-<section class="stats-grid">
-    <div class="stat-card">
-        <div>
-            <div class="stat-label">Subscribed Barangay</div>
-            <div class="stat-value" style="font-size: 1.15rem; margin-top: 0.35rem;">
-                <?= $subscription ? e($subscription['barangay_name']) : 'Not Subscribed' ?>
-            </div>
-            <div class="stat-sub"><a href="<?= e(base_url('resident/subscriptions.php')) ?>"><?= $subscription ? 'Change barangay' : 'Subscribe now' ?></a></div>
-        </div>
-        <div class="stat-icon stat-icon-navy"><?= icon('map-pin', 22) ?></div>
-    </div>
-
-    <div class="stat-card">
-        <div>
-            <div class="stat-label">Active Power Interruptions</div>
-            <div class="stat-value"><?= count($activePowerInterruptions) ?></div>
-            <div class="stat-sub"><a href="<?= e(base_url('resident/announcements.php')) ?>">View advisories</a></div>
-        </div>
-        <div class="stat-icon stat-icon-amber"><?= icon('bolt', 22) ?></div>
-    </div>
-
-    <div class="stat-card">
-        <div>
-            <div class="stat-label">Unread Notifications</div>
-            <div class="stat-value"><?= $unreadTotal ?></div>
-            <div class="stat-sub"><a href="<?= e(base_url('resident/notifications.php')) ?>">Open inbox</a></div>
-        </div>
-        <div class="stat-icon stat-icon-blue"><?= icon('bell', 22) ?></div>
-    </div>
-
-    <div class="stat-card">
-        <div>
-            <div class="stat-label">My Power Outage Reports</div>
-            <div class="stat-value"><?= $myReportCount ?></div>
-            <div class="stat-sub"><a href="<?= e(base_url('resident/my-reports.php')) ?>">Track reports</a></div>
-        </div>
-        <div class="stat-icon stat-icon-red"><?= icon('alert', 22) ?></div>
-    </div>
-</section>
-
-<div class="grid-main-aside">
-    <div style="display: flex; flex-direction: column; gap: 1.25rem;">
-        <section class="card">
-            <div class="card-header">
-                <h3 class="card-title">Active Power Interruptions</h3>
-                <a href="<?= e(base_url('resident/announcements.php')) ?>" class="btn btn-secondary btn-sm">View All</a>
-            </div>
-            <div class="card-body">
-                <?php if ($activePowerInterruptions): ?>
-                    <div class="announcement-list">
-                        <?php foreach ($activePowerInterruptions as $a): ?>
-                            <article class="announcement-card <?= $a['announcement_type'] === 'Emergency' ? 'is-emergency' : '' ?>">
-                                <div class="announcement-top">
-                                    <div class="badge-row">
-                                        <?= render_badge($a['announcement_type']) ?>
-                                        <?= render_badge($a['status']) ?>
-                                    </div>
-                                    <a href="<?= e(base_url('resident/announcement-details.php?id=' . $a['id'])) ?>" class="btn btn-secondary btn-sm">Details</a>
-                                </div>
-                                <div class="announcement-title">
-                                    <a href="<?= e(base_url('resident/announcement-details.php?id=' . $a['id'])) ?>"><?= e($a['title']) ?></a>
-                                </div>
-                                <div class="announcement-meta">
-                                    <span class="meta-item"><?= icon('clock', 14) ?> <?= e(format_datetime($a['start_datetime'])) ?> &ndash; <?= e(format_datetime($a['end_datetime'])) ?></span>
-                                </div>
-                            </article>
-                        <?php endforeach; ?>
-                    </div>
-                <?php else: ?>
-                    <div class="empty-state" style="padding: 1.5rem 1rem;">
-                        <h3>No active power interruptions</h3>
-                        <p><?= $subscription ? 'There are currently no upcoming or ongoing power interruptions in ' . e($subscription['barangay_name']) . '.' : 'Subscribe to your barangay to view tailored power interruption advisories.' ?></p>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </section>
-
-        <section class="card">
-            <div class="card-header">
-                <h3 class="card-title">Recent Power Announcements<?= $subscription ? ' — ' . e($subscription['barangay_name']) : '' ?></h3>
-            </div>
-            <div class="card-body">
-                <?php if ($recentAnnouncements): ?>
-                    <div class="announcement-list">
-                        <?php foreach ($recentAnnouncements as $a): ?>
-                            <article class="announcement-card <?= $a['announcement_type'] === 'Emergency' ? 'is-emergency' : '' ?>">
-                                <div class="announcement-top">
-                                    <div class="badge-row">
-                                        <?= render_badge($a['announcement_type']) ?>
-                                        <?= render_badge($a['status']) ?>
-                                    </div>
-                                    <span class="text-muted" style="font-size: 0.78rem;"><?= e($a['barangay_name']) ?></span>
-                                </div>
-                                <div class="announcement-title">
-                                    <a href="<?= e(base_url('resident/announcement-details.php?id=' . $a['id'])) ?>"><?= e($a['title']) ?></a>
-                                </div>
-                                <p class="announcement-desc"><?= e(mb_strimwidth($a['description'], 0, 150, '...')) ?></p>
-                                <div class="announcement-meta">
-                                    <span class="meta-item"><?= icon('clock', 14) ?> <?= e(format_datetime($a['start_datetime'])) ?></span>
-                                    <a href="<?= e(base_url('resident/announcement-details.php?id=' . $a['id'])) ?>" style="margin-left: auto; font-weight: 600;">Read details &rarr;</a>
-                                </div>
-                            </article>
-                        <?php endforeach; ?>
-                    </div>
-                <?php else: ?>
-                    <div class="empty-state">
-                        <h3>No power announcements yet</h3>
-                        <p>Published power advisories for your barangay will appear here.</p>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </section>
-    </div>
-
-    <section class="card" style="align-self: start;">
-        <div class="card-header">
-            <h3 class="card-title">Recent Notifications</h3>
-            <a href="<?= e(base_url('resident/notifications.php')) ?>" class="link-btn">View all</a>
-        </div>
-        <div>
-            <?php if ($recentNotifications): ?>
-                <?php foreach ($recentNotifications as $n): ?>
-                    <a href="<?= e(base_url('resident/announcement-details.php?id=' . $n['announcement_id'])) ?>"
-                        class="notif-item <?= (int) $n['is_read'] === 0 ? 'is-unread' : '' ?>">
-                        <div class="notif-item-msg"><?= e($n['message']) ?></div>
-                        <div class="notif-item-meta">
-                            <span><?= (int) $n['is_read'] === 0 ? 'Unread' : 'Read' ?></span>
-                            <span><?= e(time_ago($n['created_at'])) ?></span>
-                        </div>
-                    </a>
-                <?php endforeach; ?>
             <?php else: ?>
-                <div class="empty-state">
-                    <div class="empty-state-icon"><?= icon('bell', 20) ?></div>
-                    <h3>No notifications yet</h3>
-                    <p>When an administrator publishes a power interruption notice for your subscribed barangay, you'll see it here.</p>
+                <div class="hero-countdown">All Clear</div>
+            <?php endif; ?>
+
+            <div class="hero-countdown-sub"><?= e($heroSubText) ?></div>
+        </div>
+
+        <div>
+            <?php if ($heroAdvisory): ?>
+                <h2 class="hero-detail-title"><?= e($heroAdvisory['title']) ?></h2>
+                <p class="hero-detail-desc"><?= e(mb_strimwidth($heroAdvisory['description'], 0, 155, '...')) ?></p>
+                <div class="hero-btn-row">
+                    <a href="<?= e(base_url('resident/announcement-details.php?id=' . $heroAdvisory['id'])) ?>" class="btn-rect-accent">
+                        View details
+                    </a>
+                    <a href="<?= e(base_url('resident/report-outage.php')) ?>" class="btn-rect-ghost">
+                        Report another outage
+                    </a>
+                </div>
+            <?php else: ?>
+                <h2 class="hero-detail-title">No Active Power Advisories</h2>
+                <p class="hero-detail-desc">
+                    <?= $subscription
+                        ? 'Electricity supply in ' . e($subscription['barangay_name']) . ' has no active advisories. Experiencing an unexpected blackout?'
+                        : 'Subscribe to your barangay to get live outage countdowns and alerts straight on your dashboard.' ?>
+                </p>
+                <div class="hero-btn-row">
+                    <a href="<?= e(base_url($subscription ? 'resident/report-outage.php' : 'resident/subscriptions.php')) ?>" class="btn-rect-accent">
+                        <?= $subscription ? 'Report an outage' : 'Choose Barangay' ?>
+                    </a>
+                    <a href="<?= e(base_url('resident/announcements.php')) ?>" class="btn-rect-ghost">
+                        View all announcements
+                    </a>
                 </div>
             <?php endif; ?>
         </div>
     </section>
+
+    <!-- Power Timeline Card (Today + Tomorrow) -->
+    <section class="timeline-card" aria-label="Power timeline">
+        <div class="timeline-head">
+            <h2>Power timeline</h2>
+            <div class="timeline-legend">
+                <span><i class="tl-swatch" style="background: #E01A4F;"></i> Emergency</span>
+                <span><i class="tl-swatch" style="background: #4C8DF1;"></i> Scheduled</span>
+                <a href="<?= e(base_url('resident/announcements.php')) ?>">All announcements</a>
+            </div>
+        </div>
+
+        <div class="tl-grid">
+            <!-- Today Row -->
+            <div class="tl-row">
+                <div class="tl-day-label">
+                    <strong>Today</strong>
+                    <small><?= e(date('D, M j')) ?></small>
+                </div>
+                <div class="tl-track">
+                    <?php if ($todayBars): ?>
+                        <?php foreach ($todayBars as $bar): ?>
+                            <?php
+                            [$leftPct, $widthPct] = timeline_bar_bounds($bar['start_datetime'], $bar['end_datetime']);
+                            $barCls = $bar['announcement_type'] === 'Emergency' ? 'tl-bar-em' : 'tl-bar-sch';
+                            $timeRange = date('g:i A', strtotime($bar['start_datetime'])) . ' – ' . date('g:i A', strtotime($bar['end_datetime']));
+                            ?>
+                            <a href="<?= e(base_url('resident/announcement-details.php?id=' . $bar['id'])) ?>"
+                               class="tl-bar <?= $barCls ?>"
+                               style="left: <?= $leftPct ?>%; width: <?= $widthPct ?>%;"
+                               title="<?= e($bar['title'] . ' (' . $timeRange . ')') ?>">
+                                <strong><?= e($bar['title']) ?></strong>
+                                <small><?= e($timeRange) ?></small>
+                            </a>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <div class="tl-empty-track">No power interruptions scheduled today</div>
+                    <?php endif; ?>
+
+                    <?php if ($showNowLine): ?>
+                        <div class="tl-now-line" style="left: <?= $nowLeftPct ?>%;">
+                            <span class="tl-now-tag"><?= e($nowLabel) ?></span>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <!-- Tomorrow Row -->
+            <div class="tl-row">
+                <div class="tl-day-label">
+                    <strong>Tomorrow</strong>
+                    <small><?= e(date('D, M j', strtotime('+1 day'))) ?></small>
+                </div>
+                <div class="tl-track">
+                    <?php if ($tomorrowBars): ?>
+                        <?php foreach ($tomorrowBars as $bar): ?>
+                            <?php
+                            [$leftPct, $widthPct] = timeline_bar_bounds($bar['start_datetime'], $bar['end_datetime']);
+                            $barCls = $bar['announcement_type'] === 'Emergency' ? 'tl-bar-em' : 'tl-bar-sch';
+                            $timeRange = date('g:i A', strtotime($bar['start_datetime'])) . ' – ' . date('g:i A', strtotime($bar['end_datetime']));
+                            ?>
+                            <a href="<?= e(base_url('resident/announcement-details.php?id=' . $bar['id'])) ?>"
+                               class="tl-bar <?= $barCls ?>"
+                               style="left: <?= $leftPct ?>%; width: <?= $widthPct ?>%;"
+                               title="<?= e($bar['title'] . ' (' . $timeRange . ')') ?>">
+                                <strong><?= e($bar['title']) ?></strong>
+                                <small><?= e($timeRange) ?></small>
+                            </a>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <div class="tl-empty-track">No power interruptions scheduled tomorrow</div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+
+        <div class="tl-axis" aria-hidden="true">
+            <div></div>
+            <div class="tl-axis-labels">
+                <span>6 AM</span><span>8 AM</span><span>10 AM</span><span>12 PM</span>
+                <span>2 PM</span><span>4 PM</span><span>6 PM</span><span>8 PM</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Bottom 2-Column Row: Preparedness Checklist + Latest Report -->
+    <div class="dash-bottom-grid">
+        <section class="bottom-card" aria-label="Outage preparedness checklist">
+            <div class="bottom-card-head">
+                <h2>Get ready for tomorrow</h2>
+                <span class="text-secondary" style="font-size: 13px; font-weight: 500;" id="prepCounter">0 of 3 done</span>
+            </div>
+
+            <div class="prep-progress-track">
+                <div class="prep-progress-fill" id="prepProgressFill"></div>
+            </div>
+
+            <div class="prep-list" id="prepList">
+                <label class="prep-item">
+                    <input type="checkbox" data-prep-key="charge">
+                    <span class="chip-i chip-b"><?= icon('bolt', 18) ?></span>
+                    <div>
+                        <div class="prep-title">Charge phones and power banks</div>
+                        <div class="prep-sub">Tonight</div>
+                    </div>
+                </label>
+
+                <label class="prep-item">
+                    <input type="checkbox" data-prep-key="unplug">
+                    <span class="chip-i chip-b"><?= icon('alert', 18) ?></span>
+                    <div>
+                        <div class="prep-title">Unplug sensitive appliances</div>
+                        <div class="prep-sub"><?= e($unplugSub) ?></div>
+                    </div>
+                </label>
+
+                <label class="prep-item">
+                    <input type="checkbox" data-prep-key="tasks">
+                    <span class="chip-i chip-b"><?= icon('clock', 18) ?></span>
+                    <div>
+                        <div class="prep-title">Finish tasks that need electricity</div>
+                        <div class="prep-sub">Tomorrow morning</div>
+                    </div>
+                </label>
+            </div>
+        </section>
+
+        <section class="bottom-card" aria-label="Latest outage report status">
+            <div class="bottom-card-head">
+                <h2>Your latest report</h2>
+                <?php if ($latestReport): ?>
+                    <?php
+                    $rStatus = $latestReport['status'];
+                    $rBadge = $rStatus === 'Verified' ? 'badge-scheduled'
+                        : ($rStatus === 'Resolved' ? 'badge-success'
+                        : ($rStatus === 'Rejected' ? 'badge-emergency' : 'badge-warning'));
+                    ?>
+                    <span class="badge <?= $rBadge ?>"><?= e($rStatus) ?></span>
+                <?php else: ?>
+                    <span class="badge badge-muted">None yet</span>
+                <?php endif; ?>
+            </div>
+
+            <?php if ($latestReport): ?>
+                <?php
+                $st = $latestReport['status'];
+                $step2Done = in_array($st, ['Verified', 'Resolved', 'Rejected'], true);
+                $step3Done = in_array($st, ['Verified', 'Resolved'], true);
+                $step3Rejected = ($st === 'Rejected');
+                ?>
+                <div class="report-loc-row">
+                    <span class="chip-i chip-b"><?= icon('map-pin', 18) ?></span>
+                    <div>
+                        <h3><?= e($latestReport['location']) ?></h3>
+                        <small>Report #<?= (int) $latestReport['id'] ?> · <?= e($latestReport['barangay_name']) ?></small>
+                    </div>
+                </div>
+
+                <div class="report-stepper">
+                    <div class="step-col is-done">
+                        <div class="step-bar"></div>
+                        <strong>Submitted</strong>
+                        <small><?= e(date('M j, g:i A', strtotime($latestReport['created_at']))) ?></small>
+                    </div>
+                    <div class="step-col <?= $step2Done ? 'is-done' : '' ?>">
+                        <div class="step-bar"></div>
+                        <strong>Reviewed</strong>
+                        <small><?= $step2Done ? 'By an administrator' : 'Awaiting review' ?></small>
+                    </div>
+                    <div class="step-col <?= $step3Rejected ? 'is-rejected' : ($step3Done ? 'is-done' : '') ?>">
+                        <div class="step-bar"></div>
+                        <strong><?= e($step3Rejected ? 'Rejected' : ($st === 'Resolved' ? 'Resolved' : 'Verified')) ?></strong>
+                        <small><?= $step2Done ? 'Current status' : 'Pending' ?></small>
+                    </div>
+                </div>
+
+                <div class="report-meta-box">
+                    <div>
+                        <small>Observed</small>
+                        <strong><?= e(date('M j, g:i A', strtotime($latestReport['observed_datetime']))) ?></strong>
+                    </div>
+                    <div>
+                        <small>Submitted by</small>
+                        <strong><?= e($user['full_name']) ?></strong>
+                    </div>
+                </div>
+
+                <a href="<?= e(base_url('resident/my-reports.php')) ?>" class="btn-dark-rect">
+                    View all my reports
+                </a>
+            <?php else: ?>
+                <div class="empty-state" style="padding: 1.5rem 0.5rem;">
+                    <h3>No outage reports yet</h3>
+                    <p>When you report an unexpected blackout, you can track its verification progress right here.</p>
+                </div>
+                <a href="<?= e(base_url('resident/report-outage.php')) ?>" class="btn-dark-rect">
+                    Report a power outage
+                </a>
+            <?php endif; ?>
+        </section>
+    </div>
 </div>
 
-<?php require __DIR__ . '/../includes/footer.php'; ?>
+<?php
+$extraScript = <<<'HTML'
+<script>
+(function () {
+    // 1. Live ticking hero countdown
+    const hero = document.querySelector('.outage-hero[data-countdown-target]');
+    const targetSec = Number(hero?.dataset.countdownTarget || 0);
+    const hoursEl = document.getElementById('cdHours');
+    const minsEl = document.getElementById('cdMins');
+
+    function updateCountdown() {
+        if (!targetSec || !hoursEl || !minsEl) return;
+        const nowSec = Math.floor(Date.now() / 1000);
+        const diff = Math.max(0, targetSec - nowSec);
+        const hrs = Math.floor(diff / 3600);
+        const mins = Math.floor((diff % 3600) / 60);
+        hoursEl.textContent = String(hrs);
+        minsEl.textContent = String(mins).padStart(2, '0');
+    }
+    if (targetSec > 0) {
+        updateCountdown();
+        setInterval(updateCountdown, 15000);
+    }
+
+    // 2. Interactive preparedness checklist with localStorage persistence
+    const STORAGE_KEY = 'abiso_prep_checklist_v1';
+    const checks = Array.from(document.querySelectorAll('#prepList input[type="checkbox"]'));
+    const counterEl = document.getElementById('prepCounter');
+    const fillEl = document.getElementById('prepProgressFill');
+
+    let saved = {};
+    try {
+        saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+    } catch (_) {
+        saved = {};
+    }
+
+    function syncChecklist() {
+        let done = 0;
+        checks.forEach((cb) => {
+            const row = cb.closest('.prep-item');
+            if (cb.checked) {
+                done += 1;
+                row?.classList.add('is-checked');
+            } else {
+                row?.classList.remove('is-checked');
+            }
+            saved[cb.dataset.prepKey] = cb.checked;
+        });
+        if (counterEl) counterEl.textContent = `${done} of ${checks.length} done`;
+        if (fillEl) fillEl.style.width = `${checks.length ? (done / checks.length) * 100 : 0}%`;
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+        } catch (_) {}
+    }
+
+    checks.forEach((cb) => {
+        if (saved[cb.dataset.prepKey]) cb.checked = true;
+        cb.addEventListener('change', syncChecklist);
+    });
+    syncChecklist();
+})();
+</script>
+HTML;
+
+require __DIR__ . '/../includes/footer.php';
+?>

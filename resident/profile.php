@@ -5,7 +5,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 
 $user = require_role('resident');
-$pageTitle = 'Resident Profile';
+$pageTitle = 'My Profile';
 $activeNav = 'profile';
 
 $conn = Database::getInstance()->getConnection();
@@ -17,76 +17,78 @@ $subscription = get_user_subscription((int) $user['id']);
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<div class="page-header">
-    <div>
-        <h2>My Profile</h2>
-        <p class="page-subtitle">View and update your account details, change your password, and check your barangay subscription.</p>
-    </div>
-</div>
+<p class="page-subtitle" style="margin-top: -10px; margin-bottom: 18px;">Your account details and password.</p>
 
-<section class="card mb-3">
-    <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+<section class="profile-hero-dark">
+    <div class="profile-hero-left">
+        <span class="profile-avatar-xl"><?= e(user_initials($account['full_name'])) ?></span>
         <div>
-            <div class="stat-label">Barangay Subscription</div>
-            <div style="font-size: 1.05rem; font-weight: 700; color: var(--navy-800); margin-top: 3px;">
-                <?= $subscription ? e($subscription['barangay_name']) : 'Not subscribed yet' ?>
+            <div class="profile-hero-name" id="heroProfileName"><?= e($account['full_name']) ?></div>
+            <div class="profile-hero-email" id="heroProfileEmail"><?= e($account['email']) ?></div>
+            <div class="profile-meta-pills">
+                <span class="profile-pill">Resident</span>
+                <span class="profile-pill">Member since <?= e(format_datetime($account['created_at'], 'M j, Y')) ?></span>
             </div>
-            <?php if ($subscription): ?>
-                <div class="text-muted" style="font-size: 0.8rem;">Subscribed <?= e(format_datetime($subscription['subscribed_at'])) ?></div>
-            <?php endif; ?>
         </div>
-        <a href="<?= e(base_url('resident/subscriptions.php')) ?>" class="btn btn-secondary btn-sm">
-            <?= $subscription ? 'Change Barangay' : 'Subscribe Now' ?>
+    </div>
+
+    <div class="profile-sub-box">
+        <small>Subscribed to</small>
+        <strong><?= $subscription ? e($subscription['barangay_name']) : 'No barangay yet' ?></strong>
+        <a href="<?= e(base_url('resident/subscriptions.php')) ?>" class="btn-sub-white">
+            <?= $subscription ? 'Change barangay' : 'Choose barangay' ?>
         </a>
     </div>
 </section>
 
-<div class="grid-2">
-    <section class="card">
-        <div class="card-header">
-            <h3 class="card-title">Account Information</h3>
-            <span class="badge badge-muted">Resident</span>
-        </div>
-        <div class="card-body">
-            <form id="profileForm" novalidate>
-                <div class="form-group">
-                    <label class="form-label" for="full_name">Full Name</label>
-                    <input type="text" id="full_name" name="full_name" class="form-control" value="<?= e($account['full_name']) ?>" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="email">Email Address</label>
-                    <input type="email" id="email" name="email" class="form-control" value="<?= e($account['email']) ?>" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Registered On</label>
-                    <input type="text" class="form-control" value="<?= e(format_datetime($account['created_at'], 'F j, Y')) ?>" disabled>
-                </div>
-                <button type="submit" id="saveProfileBtn" class="btn btn-primary">Save Changes</button>
-            </form>
-        </div>
+<div class="grid-2" style="align-items: stretch;">
+    <section class="profile-card">
+        <h2>Account information</h2>
+        <form id="profileForm" novalidate>
+            <div class="form-group">
+                <label class="form-label" for="full_name">Full name</label>
+                <input type="text" id="full_name" name="full_name" class="form-control" value="<?= e($account['full_name']) ?>" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="email">Email address</label>
+                <input type="email" id="email" name="email" class="form-control" value="<?= e($account['email']) ?>" required>
+            </div>
+            <div class="profile-card-foot">
+                <button type="submit" id="saveProfileBtn" class="btn-rect-accent" disabled>Save changes</button>
+            </div>
+        </form>
     </section>
 
-    <section class="card">
-        <div class="card-header">
-            <h3 class="card-title">Change Password</h3>
-        </div>
-        <div class="card-body">
-            <form id="passwordForm" novalidate>
-                <div class="form-group">
-                    <label class="form-label" for="current_password">Current Password</label>
-                    <input type="password" id="current_password" name="current_password" class="form-control" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="new_password">New Password</label>
-                    <input type="password" id="new_password" name="new_password" class="form-control" placeholder="At least 8 characters" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="confirm_password">Confirm New Password</label>
-                    <input type="password" id="confirm_password" name="confirm_password" class="form-control" required>
-                </div>
-                <button type="submit" id="savePasswordBtn" class="btn btn-secondary">Update Password</button>
-            </form>
-        </div>
+    <section class="profile-card">
+        <h2>Change password</h2>
+        <form id="passwordForm" novalidate>
+            <div class="form-group">
+                <label class="form-label" for="current_password">Current password</label>
+                <input type="password" id="current_password" name="current_password" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="new_password">New password</label>
+                <input type="password" id="new_password" name="new_password" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="confirm_password">Confirm new password</label>
+                <input type="password" id="confirm_password" name="confirm_password" class="form-control" required>
+            </div>
+
+            <label class="show-pass-row">
+                <input type="checkbox" id="showPasswordsToggle">
+                <span>Show passwords</span>
+            </label>
+
+            <div class="pw-rules">
+                <span class="pw-rule" id="ruleLength"><span id="ruleLengthIcon">&#9675;</span> At least 8 characters</span>
+                <span class="pw-rule" id="ruleMatch"><span id="ruleMatchIcon">&#9675;</span> New passwords match</span>
+            </div>
+
+            <div class="profile-card-foot">
+                <button type="submit" id="savePasswordBtn" class="btn-rect-accent" disabled>Update password</button>
+            </div>
+        </form>
     </section>
 </div>
 
@@ -95,33 +97,89 @@ $extraScript = <<<'HTML'
 <script>
 (function () {
     const profileForm = document.getElementById('profileForm');
-    const passwordForm = document.getElementById('passwordForm');
+    const saveProfileBtn = document.getElementById('saveProfileBtn');
+    const heroName = document.getElementById('heroProfileName');
+    const heroEmail = document.getElementById('heroProfileEmail');
+
+    let origName = profileForm.full_name.value.trim();
+    let origEmail = profileForm.email.value.trim();
+
+    function syncProfileDirty() {
+        const nameNow = profileForm.full_name.value.trim();
+        const emailNow = profileForm.email.value.trim();
+        const dirty = (nameNow !== origName || emailNow !== origEmail) && nameNow.length > 0 && emailNow.length > 0;
+        saveProfileBtn.disabled = !dirty;
+    }
+
+    profileForm.full_name.addEventListener('input', syncProfileDirty);
+    profileForm.email.addEventListener('input', syncProfileDirty);
 
     profileForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const btn = document.getElementById('saveProfileBtn');
-        Abiso.setLoading(btn, true, 'Saving...');
+        Abiso.setLoading(saveProfileBtn, true, 'Saving...');
         try {
+            const newName = profileForm.full_name.value.trim();
+            const newEmail = profileForm.email.value.trim();
             const res = await Abiso.api('api/auth/profile.php', {
                 method: 'PUT',
                 body: {
                     action: 'profile',
-                    full_name: profileForm.full_name.value.trim(),
-                    email: profileForm.email.value.trim(),
+                    full_name: newName,
+                    email: newEmail,
                 },
             });
+            origName = newName;
+            origEmail = newEmail;
+            if (heroName) heroName.textContent = newName;
+            if (heroEmail) heroEmail.textContent = newEmail;
             Abiso.toast(res.message, 'success');
         } catch (err) {
             Abiso.toast(err.message, 'error');
         } finally {
-            Abiso.setLoading(btn, false);
+            Abiso.setLoading(saveProfileBtn, false);
+            syncProfileDirty();
         }
+    });
+
+    // Password form + live validation pills + Show passwords toggle
+    const passwordForm = document.getElementById('passwordForm');
+    const savePasswordBtn = document.getElementById('savePasswordBtn');
+    const showToggle = document.getElementById('showPasswordsToggle');
+    const ruleLength = document.getElementById('ruleLength');
+    const ruleLengthIcon = document.getElementById('ruleLengthIcon');
+    const ruleMatch = document.getElementById('ruleMatch');
+    const ruleMatchIcon = document.getElementById('ruleMatchIcon');
+
+    function syncPasswordState() {
+        const cur = passwordForm.current_password.value;
+        const np = passwordForm.new_password.value;
+        const cp = passwordForm.confirm_password.value;
+
+        const lenOk = np.length >= 8;
+        const matchOk = np.length > 0 && np === cp;
+
+        ruleLength.classList.toggle('is-met', lenOk);
+        ruleLengthIcon.innerHTML = lenOk ? '&#10003;' : '&#9675;';
+        ruleMatch.classList.toggle('is-met', matchOk);
+        ruleMatchIcon.innerHTML = matchOk ? '&#10003;' : '&#9675;';
+
+        savePasswordBtn.disabled = !(cur.length > 0 && lenOk && matchOk);
+    }
+
+    ['current_password', 'new_password', 'confirm_password'].forEach((name) => {
+        passwordForm[name].addEventListener('input', syncPasswordState);
+    });
+
+    showToggle.addEventListener('change', () => {
+        const t = showToggle.checked ? 'text' : 'password';
+        passwordForm.current_password.type = t;
+        passwordForm.new_password.type = t;
+        passwordForm.confirm_password.type = t;
     });
 
     passwordForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const btn = document.getElementById('savePasswordBtn');
-        Abiso.setLoading(btn, true, 'Updating...');
+        Abiso.setLoading(savePasswordBtn, true, 'Updating...');
         try {
             const res = await Abiso.api('api/auth/profile.php', {
                 method: 'PUT',
@@ -133,11 +191,14 @@ $extraScript = <<<'HTML'
                 },
             });
             passwordForm.reset();
+            showToggle.checked = false;
+            ['current_password', 'new_password', 'confirm_password'].forEach((n) => (passwordForm[n].type = 'password'));
             Abiso.toast(res.message, 'success');
         } catch (err) {
             Abiso.toast(err.message, 'error');
         } finally {
-            Abiso.setLoading(btn, false);
+            Abiso.setLoading(savePasswordBtn, false);
+            syncPasswordState();
         }
     });
 })();

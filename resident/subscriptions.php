@@ -11,30 +11,24 @@ $activeNav = 'subscriptions';
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<div class="page-header">
-    <div>
-        <h2>Barangay Subscription</h2>
-        <p class="page-subtitle">Subscribe to your barangay to receive relevant power interruption alerts automatically.</p>
-    </div>
-</div>
+<p class="page-subtitle" style="margin-top: -10px; margin-bottom: 18px;">You get alerts for one barangay at a time.</p>
 
-<section class="card mb-3" id="currentSubCard">
-    <div class="card-body">
-        <div class="empty-state" style="padding: 1rem;"><span class="spinner"></span> Loading subscription...</div>
+<section id="currentSubCard">
+    <div class="sub-hero-dark">
+        <div class="empty-state" style="padding: 1rem; color: #CCCCCC;"><span class="spinner"></span> Loading subscription...</div>
     </div>
 </section>
 
-<div class="page-header" style="margin-bottom: 0.9rem;">
-    <div>
-        <h3 style="font-size: 1.05rem;">Available Barangays</h3>
-        <p class="page-subtitle" style="font-size: 0.84rem;">Select a barangay below to subscribe or switch your active barangay.</p>
+<section class="sub-directory-card">
+    <div class="sub-dir-head">
+        <h2>All barangays <span class="sub-dir-count" id="barangayTotalCount"></span></h2>
+        <input type="search" id="searchBarangay" class="form-control" style="max-width: 260px;" placeholder="Search barangay">
     </div>
-    <input type="search" id="searchBarangay" class="form-control" style="max-width: 260px;" placeholder="Filter barangays...">
-</div>
 
-<div id="barangayGrid" class="grid-3">
-    <div class="card empty-state"><span class="spinner"></span> Loading barangays...</div>
-</div>
+    <div id="barangayGrid" class="sub-dir-grid">
+        <div class="empty-state" style="grid-column: 1 / -1;"><span class="spinner"></span> Loading barangays...</div>
+    </div>
+</section>
 
 <?php
 $extraScript = <<<'HTML'
@@ -43,8 +37,13 @@ $extraScript = <<<'HTML'
     const currentCard = document.getElementById('currentSubCard');
     const grid = document.getElementById('barangayGrid');
     const searchEl = document.getElementById('searchBarangay');
+    const countEl = document.getElementById('barangayTotalCount');
     let currentSub = null;
     let barangays = [];
+
+    function shortName(name) {
+        return (name || '').replace(/^Barangay\s+/i, '');
+    }
 
     async function loadAll() {
         try {
@@ -54,36 +53,57 @@ $extraScript = <<<'HTML'
             ]);
             currentSub = subRes.data || null;
             barangays = brgyRes.data || [];
+            if (countEl) countEl.textContent = String(barangays.length);
             renderCurrent();
             renderGrid();
         } catch (err) {
-            currentCard.innerHTML = `<div class="card-body text-danger">${Abiso.escapeHtml(err.message)}</div>`;
+            currentCard.innerHTML = `<div class="card card-body text-danger">${Abiso.escapeHtml(err.message)}</div>`;
         }
     }
 
     function renderCurrent() {
+        const pinSvg = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+
         if (!currentSub) {
             currentCard.innerHTML = `
-                <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
-                    <div>
-                        <div class="stat-label">Current Subscription</div>
-                        <h3 style="margin-top: 4px; color: var(--navy-800);">Not subscribed to any barangay</h3>
-                        <p class="text-muted" style="font-size: 0.86rem; margin-top: 4px;">Pick your barangay below so interruption alerts reach your account.</p>
+                <div class="sub-hero-dark">
+                    <div class="sub-hero-left">
+                        <span class="sub-pin-badge">${pinSvg}</span>
+                        <div>
+                            <div class="sub-hero-kicker">Your barangay</div>
+                            <div class="sub-hero-name">Not subscribed yet</div>
+                            <div class="sub-hero-since">Select your barangay below to receive targeted power alerts</div>
+                        </div>
                     </div>
-                    <span class="badge badge-warning">Action Needed</span>
                 </div>`;
             return;
         }
+
+        const matched = barangays.find((b) => Number(b.id) === Number(currentSub.barangay_id));
+        const activeAlerts = matched ? Number(matched.active_announcements || 0) : 0;
+        const subscribers = matched ? Number(matched.resident_count || 0) : 0;
+
         currentCard.innerHTML = `
-            <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
-                <div>
-                    <div class="stat-label">Active Barangay Subscription</div>
-                    <h3 style="margin-top: 4px; color: var(--navy-800);">${Abiso.escapeHtml(currentSub.barangay_name)}</h3>
-                    <div class="text-muted" style="font-size: 0.82rem; margin-top: 4px;">
-                        Subscribed on ${Abiso.escapeHtml(Abiso.formatDate(currentSub.subscribed_at))}
+            <div class="sub-hero-dark">
+                <div class="sub-hero-left">
+                    <span class="sub-pin-badge">${pinSvg}</span>
+                    <div>
+                        <div class="sub-hero-kicker">Your barangay</div>
+                        <div class="sub-hero-name">${Abiso.escapeHtml(currentSub.barangay_name)}</div>
+                        <div class="sub-hero-since">Subscribed ${Abiso.escapeHtml(Abiso.formatDate(currentSub.subscribed_at))}</div>
                     </div>
                 </div>
-                <button type="button" class="btn btn-ghost-danger btn-sm" id="unsubscribeBtn">Unsubscribe</button>
+                <div class="sub-hero-right">
+                    <div class="sub-stat-box">
+                        <strong>${activeAlerts}</strong>
+                        <small>Active alert${activeAlerts === 1 ? '' : 's'}</small>
+                    </div>
+                    <div class="sub-stat-box">
+                        <strong>${subscribers}</strong>
+                        <small>Subscriber${subscribers === 1 ? '' : 's'}</small>
+                    </div>
+                    <button type="button" class="sub-unsub-btn" id="unsubscribeBtn">Unsubscribe</button>
+                </div>
             </div>`;
 
         document.getElementById('unsubscribeBtn')?.addEventListener('click', async () => {
@@ -105,41 +125,37 @@ $extraScript = <<<'HTML'
 
     function renderGrid() {
         const q = searchEl.value.trim().toLowerCase();
-        const filtered = barangays.filter((b) => !q || b.barangay_name.toLowerCase().includes(q));
+        const filtered = barangays.filter((b) => b.barangay_name.toLowerCase().includes(q));
+
         if (!filtered.length) {
-            grid.innerHTML = '<div class="card empty-state" style="grid-column: 1 / -1;"><h3>No barangays match your search</h3></div>';
+            grid.innerHTML = '<div class="empty-state" style="grid-column: 1 / -1;"><h3>No barangays match your search</h3></div>';
             return;
         }
 
         grid.innerHTML = filtered.map((b) => {
             const isSub = currentSub && Number(currentSub.barangay_id) === Number(b.id);
+            const subs = Number(b.resident_count || 0);
+            const alerts = Number(b.active_announcements || 0);
             return `
-                <div class="barangay-card ${isSub ? 'is-subscribed' : ''}">
-                    <div>
-                        <div class="announcement-top" style="margin-bottom: 0.35rem;">
-                            <strong style="font-size: 1rem; color: var(--navy-800);">${Abiso.escapeHtml(b.barangay_name)}</strong>
-                            ${isSub ? '<span class="badge badge-success">Subscribed</span>' : ''}
-                        </div>
-                        <div class="text-muted" style="font-size: 0.82rem;">
-                            ${Number(b.resident_count)} subscriber${Number(b.resident_count) === 1 ? '' : 's'} ·
-                            ${Number(b.active_announcements)} active alert${Number(b.active_announcements) === 1 ? '' : 's'}
+                <div class="sub-tile ${isSub ? 'is-current' : ''}">
+                    <div class="sub-tile-info">
+                        <div class="sub-tile-name" title="${Abiso.escapeHtml(b.barangay_name)}">${Abiso.escapeHtml(shortName(b.barangay_name))}</div>
+                        <div class="sub-tile-meta">
+                            <span>${subs} subscriber${subs === 1 ? '' : 's'}</span>
+                            ${alerts > 0 ? `<span class="sub-alert-pill">${alerts} alert${alerts === 1 ? '' : 's'}</span>` : ''}
                         </div>
                     </div>
-                    <div>
-                        ${isSub
-                            ? '<button type="button" class="btn btn-secondary btn-sm btn-block" disabled>Current Barangay</button>'
-                            : `<button type="button" class="btn btn-primary btn-sm btn-block sub-btn" data-id="${b.id}" data-name="${Abiso.escapeHtml(b.barangay_name)}">
-                                   ${currentSub ? 'Switch to this Barangay' : 'Subscribe'}
-                               </button>`}
-                    </div>
+                    ${isSub
+                        ? '<span class="sub-current-tag">&#10003; Current</span>'
+                        : `<button type="button" class="sub-switch-btn subscribe-btn" data-id="${b.id}">${currentSub ? 'Switch' : 'Subscribe'}</button>`}
                 </div>
             `;
         }).join('');
 
-        grid.querySelectorAll('.sub-btn').forEach((btn) => {
+        grid.querySelectorAll('.subscribe-btn').forEach((btn) => {
             btn.addEventListener('click', async () => {
                 const barangayId = Number(btn.dataset.id);
-                Abiso.setLoading(btn, true, 'Updating...');
+                Abiso.setLoading(btn, true, '...');
                 try {
                     const res = await Abiso.api('api/subscriptions/index.php', {
                         method: 'POST',

@@ -7,6 +7,7 @@ $isAppLayout = (($layout ?? 'app') === 'app' && current_user() !== null);
         </main>
     </div>
 </div>
+</div>
 <?php endif; ?>
 
 <!-- Reusable Modal Dialog -->

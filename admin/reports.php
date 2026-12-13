@@ -143,7 +143,7 @@ $extraScript = <<<'HTML'
                 </div>
                 <div class="form-group">
                     <label class="form-label">Resident Description</label>
-                    <p style="white-space: pre-line; color: var(--text-secondary); background: #F8FAFC; padding: 0.75rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">${Abiso.escapeHtml(r.description)}</p>
+                    <p style="white-space: pre-line; color: var(--text-secondary); background: var(--surface-subtle); padding: 0.75rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">${Abiso.escapeHtml(r.description)}</p>
                 </div>
                 <div class="form-grid">
                     <div class="form-group">

@@ -44,7 +44,7 @@ try {
         $unreadOnly = !empty($_GET['unread_only']);
 
         $sql = 'SELECT n.id, n.announcement_id, n.message, n.is_read, n.created_at,
-                       a.title, a.announcement_type, a.status,
+                       a.title, a.description, a.announcement_type, a.status,
                        a.start_datetime, a.end_datetime, b.barangay_name
                 FROM notifications n
                 INNER JOIN announcements a ON a.id = n.announcement_id

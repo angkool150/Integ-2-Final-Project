@@ -5,7 +5,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 
 $user = require_role('admin');
-$pageTitle = 'Admin Dashboard';
+$pageTitle = 'Dashboard';
 $activeNav = 'dashboard';
 
 $conn = Database::getInstance()->getConnection();
@@ -18,7 +18,7 @@ $totalAnnouncements = (int) $conn->query('SELECT COUNT(*) FROM announcements')->
 $totalReports = (int) $conn->query('SELECT COUNT(*) FROM outage_reports')->fetchColumn();
 
 $activeAnnouncements = $conn->query(
-    "SELECT a.id, a.title, a.announcement_type, a.start_datetime, a.end_datetime, a.status,
+    "SELECT a.id, a.title, a.description, a.announcement_type, a.start_datetime, a.end_datetime, a.status,
             b.barangay_name,
             (SELECT COUNT(*) FROM notifications n WHERE n.announcement_id = a.id) AS notified_count
      FROM announcements a
@@ -28,149 +28,174 @@ $activeAnnouncements = $conn->query(
      LIMIT 6"
 )->fetchAll();
 
-$recentActivities = $conn->query(
-    "(SELECT 'announcement' AS kind, a.id AS ref_id, a.title AS summary, b.barangay_name AS area,
-             a.announcement_type AS tag, a.created_at
-      FROM announcements a
-      INNER JOIN barangays b ON b.id = a.barangay_id
-      ORDER BY a.created_at DESC LIMIT 5)
-     UNION ALL
-     (SELECT 'report' AS kind, r.id AS ref_id,
-             CONCAT(u.full_name, ' reported power outage at ', r.location) AS summary,
-             b.barangay_name AS area, r.status AS tag, r.created_at
-      FROM outage_reports r
-      INNER JOIN users u ON u.id = r.user_id
-      INNER JOIN barangays b ON b.id = r.barangay_id
-      ORDER BY r.created_at DESC LIMIT 5)
-     ORDER BY created_at DESC
-     LIMIT 8"
-)->fetchAll();
+$monthStart = date('Y-m-01 00:00:00');
+$monthEnd = date('Y-m-t 23:59:59');
+$calStmt = $conn->prepare(
+    "SELECT DAY(start_datetime) AS day_num, status
+     FROM announcements
+     WHERE start_datetime BETWEEN :ms AND :me"
+);
+$calStmt->execute([':ms' => $monthStart, ':me' => $monthEnd]);
+$calDayMap = [];
+foreach ($calStmt->fetchAll() as $ev) {
+    $d = (int) $ev['day_num'];
+    $st = (string) $ev['status'];
+    if ($st === 'Upcoming' || $st === 'Ongoing') {
+        $calDayMap[$d] = 'cal-sch';
+    } elseif (!isset($calDayMap[$d])) {
+        $calDayMap[$d] = 'cal-done';
+    }
+}
+
+$todayDay = (int) date('j');
+$daysInMonth = (int) date('t');
+$firstDow = (int) date('w', strtotime(date('Y-m-01')));
+$prevMonthDays = (int) date('t', strtotime('first day of previous month'));
 
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<div class="page-header">
-    <div>
-        <h2>Power Interruption Overview</h2>
-        <p class="page-subtitle">Real-time power interruption advisories, barangay coverage, and incoming resident outage reports.</p>
-    </div>
-    <div class="page-actions">
-        <a href="<?= e(base_url('admin/reports.php')) ?>" class="btn btn-secondary">
-            <?= icon('alert', 16) ?> Review Reports (<?= $pendingOutageReports ?> pending)
-        </a>
-        <a href="<?= e(base_url('admin/create-announcement.php')) ?>" class="btn btn-primary">
-            <?= icon('plus', 16) ?> Publish Power Announcement
-        </a>
-    </div>
-</div>
-
-<section class="stats-grid" aria-label="Key metrics">
-    <div class="stat-card">
-        <div>
-            <div class="stat-label">Total Registered Residents</div>
-            <div class="stat-value"><?= $totalResidents ?></div>
-            <div class="stat-sub"><a href="<?= e(base_url('admin/residents.php')) ?>">Manage residents</a></div>
+<div class="dash-layout">
+    <div class="dash-main">
+        <div class="bento-head">
+            <h2>System Overview</h2>
+            <a href="<?= e(base_url('admin/announcements.php')) ?>">View All</a>
         </div>
-        <div class="stat-icon stat-icon-navy"><?= icon('users', 22) ?></div>
-    </div>
 
-    <div class="stat-card">
-        <div>
-            <div class="stat-label">Total Barangays</div>
-            <div class="stat-value"><?= $totalBarangays ?></div>
-            <div class="stat-sub"><a href="<?= e(base_url('admin/barangays.php')) ?>">Manage barangays</a></div>
-        </div>
-        <div class="stat-icon stat-icon-blue"><?= icon('map-pin', 22) ?></div>
-    </div>
-
-    <div class="stat-card">
-        <div>
-            <div class="stat-label">Active Power Interruptions</div>
-            <div class="stat-value"><?= $activePowerInterruptions ?></div>
-            <div class="stat-sub"><?= $totalAnnouncements ?> total announcement<?= $totalAnnouncements === 1 ? '' : 's' ?></div>
-        </div>
-        <div class="stat-icon stat-icon-amber"><?= icon('bolt', 22) ?></div>
-    </div>
-
-    <div class="stat-card">
-        <div>
-            <div class="stat-label">Pending Power Outage Reports</div>
-            <div class="stat-value"><?= $pendingOutageReports ?></div>
-            <div class="stat-sub"><?= $totalReports ?> total report<?= $totalReports === 1 ? '' : 's' ?> submitted</div>
-        </div>
-        <div class="stat-icon stat-icon-red"><?= icon('alert', 22) ?></div>
-    </div>
-</section>
-
-<div class="grid-main-aside">
-    <section class="card">
-        <div class="card-header">
-            <h3 class="card-title">Active Power Interruption Announcements</h3>
-            <a href="<?= e(base_url('admin/announcements.php')) ?>" class="btn btn-secondary btn-sm">View All</a>
-        </div>
-        <div class="card-body">
-            <?php if ($activeAnnouncements): ?>
-                <div class="announcement-list">
-                    <?php foreach ($activeAnnouncements as $a): ?>
-                        <div class="announcement-card <?= $a['announcement_type'] === 'Emergency' ? 'is-emergency' : '' ?>">
-                            <div class="announcement-top">
-                                <div class="badge-row">
-                                    <?= render_badge($a['announcement_type']) ?>
-                                    <?= render_badge($a['status']) ?>
-                                </div>
-                                <a href="<?= e(base_url('admin/edit-announcement.php?id=' . $a['id'])) ?>" class="btn btn-secondary btn-sm">Edit</a>
-                            </div>
-                            <div class="announcement-title"><?= e($a['title']) ?></div>
-                            <div class="announcement-meta">
-                                <span class="meta-item"><?= icon('map-pin', 14) ?> <?= e($a['barangay_name']) ?></span>
-                                <span class="meta-item"><?= icon('clock', 14) ?> <?= e(format_datetime($a['start_datetime'])) ?></span>
-                                <span class="meta-item"><?= icon('bell', 14) ?> <?= (int) $a['notified_count'] ?> notified</span>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
+        <section class="bento-four" aria-label="Key metrics">
+            <a href="<?= e(base_url('admin/announcements.php')) ?>" class="bento-stat">
+                <span class="chip-i chip-r"><?= icon('bolt', 20) ?></span>
+                <div>
+                    <h3>Active</h3>
+                    <small><?= $activePowerInterruptions ?> advisories</small>
                 </div>
+                <dl>
+                    <div><dt>Total</dt><dd><?= $totalAnnouncements ?></dd></div>
+                    <div><dt>Scope</dt><dd>Live</dd></div>
+                </dl>
+            </a>
+
+            <a href="<?= e(base_url('admin/reports.php')) ?>" class="bento-stat">
+                <span class="chip-i chip-b"><?= icon('alert', 20) ?></span>
+                <div>
+                    <h3>Reports</h3>
+                    <small><?= $pendingOutageReports ?> pending</small>
+                </div>
+                <dl>
+                    <div><dt>Total</dt><dd><?= $totalReports ?></dd></div>
+                    <div><dt>Queue</dt><dd><?= $pendingOutageReports > 0 ? 'Review' : 'Clear' ?></dd></div>
+                </dl>
+            </a>
+
+            <a href="<?= e(base_url('admin/barangays.php')) ?>" class="bento-stat">
+                <span class="chip-i chip-g"><?= icon('map-pin', 20) ?></span>
+                <div>
+                    <h3>Barangays</h3>
+                    <small><?= $totalBarangays ?> areas</small>
+                </div>
+                <dl>
+                    <div><dt>City</dt><dd>Mati</dd></div>
+                    <div><dt>Active</dt><dd><?= $totalBarangays ?></dd></div>
+                </dl>
+            </a>
+
+            <a href="<?= e(base_url('admin/residents.php')) ?>" class="bento-stat">
+                <span class="chip-i chip-m"><?= icon('users', 20) ?></span>
+                <div>
+                    <h3>Residents</h3>
+                    <small><?= $totalResidents ?> users</small>
+                </div>
+                <dl>
+                    <div><dt>Role</dt><dd>Portal</dd></div>
+                    <div><dt>Count</dt><dd><?= $totalResidents ?></dd></div>
+                </dl>
+            </a>
+        </section>
+
+        <div class="bento-head">
+            <h2>Active Power Interruptions</h2>
+            <a href="<?= e(base_url('admin/announcements.php')) ?>">Manage announcements</a>
+        </div>
+
+        <section class="advisory-stack" aria-label="Active announcements">
+            <?php if ($activeAnnouncements): ?>
+                <?php foreach ($activeAnnouncements as $a): ?>
+                    <?php
+                    $isEm = ($a['announcement_type'] === 'Emergency');
+                    $chipClass = $isEm ? 'chip-r' : 'chip-b';
+                    $badgeClass = $isEm ? 'badge-emergency' : 'badge-scheduled';
+                    ?>
+                    <article class="advisory-row">
+                        <span class="chip-i <?= $chipClass ?>">
+                            <?= icon($isEm ? 'alert' : 'clock', 20) ?>
+                        </span>
+                        <div class="advisory-grow">
+                            <h4>
+                                <a href="<?= e(base_url('admin/edit-announcement.php?id=' . $a['id'])) ?>">
+                                    <?= e($a['title']) ?>
+                                </a>
+                            </h4>
+                            <small>
+                                <?= e($a['barangay_name']) ?> · <?= (int) $a['notified_count'] ?> resident<?= (int) $a['notified_count'] === 1 ? '' : 's' ?> notified
+                            </small>
+                        </div>
+                        <div class="advisory-time">
+                            <small><?= $a['status'] === 'Ongoing' ? 'Expected end' : 'Starts' ?></small>
+                            <strong><?= e(date('M j, g:i A', strtotime($a['status'] === 'Ongoing' ? $a['end_datetime'] : $a['start_datetime']))) ?></strong>
+                        </div>
+                        <span class="badge <?= $badgeClass ?>"><?= e($a['status']) ?></span>
+                    </article>
+                <?php endforeach; ?>
             <?php else: ?>
-                <div class="empty-state">
-                    <div class="empty-state-icon"><?= icon('bolt', 22) ?></div>
+                <div class="card empty-state" style="padding: 2rem 1rem;">
                     <h3>No active power interruptions</h3>
                     <p>There are no upcoming or ongoing power interruption advisories right now.</p>
-                    <a href="<?= e(base_url('admin/create-announcement.php')) ?>" class="btn btn-primary btn-sm">Create Power Announcement</a>
+                    <a href="<?= e(base_url('admin/create-announcement.php')) ?>" class="btn btn-accent btn-sm">Create Power Announcement</a>
                 </div>
             <?php endif; ?>
-        </div>
-    </section>
+        </section>
+    </div>
 
-    <section class="card">
-        <div class="card-header">
-            <h3 class="card-title">Recent Activities</h3>
-        </div>
-        <div class="card-body">
-            <?php if ($recentActivities): ?>
-                <div class="timeline">
-                    <?php foreach ($recentActivities as $act): ?>
-                        <div class="timeline-item">
-                            <div class="badge-row" style="margin-bottom: 0.25rem;">
-                                <span class="badge <?= $act['kind'] === 'announcement' ? 'badge-scheduled' : 'badge-warning' ?>">
-                                    <?= $act['kind'] === 'announcement' ? 'Power Advisory' : 'Power Report' ?>
-                                </span>
-                                <?= render_badge($act['tag']) ?>
-                            </div>
-                            <div style="font-size: 0.87rem; font-weight: 500; color: var(--text-primary);">
-                                <?= e($act['summary']) ?>
-                            </div>
-                            <div class="text-muted" style="font-size: 0.76rem; margin-top: 0.15rem;">
-                                <?= e($act['area']) ?> · <?= e(time_ago($act['created_at'])) ?>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            <?php else: ?>
-                <div class="empty-state">
-                    <p>No recorded activities yet.</p>
-                </div>
-            <?php endif; ?>
-        </div>
-    </section>
+    <aside class="dash-aside" aria-label="Admin quick actions and calendar">
+        <section class="dark-hero-card">
+            <h2>Power Alert?</h2>
+            <p>Publish a scheduled or emergency advisory and notify subscribed residents automatically.</p>
+            <a href="<?= e(base_url('admin/create-announcement.php')) ?>" class="btn btn-accent">Create Announcement</a>
+        </section>
+
+        <section class="cal-card">
+            <h2><?= e(date('F Y')) ?></h2>
+            <div class="mini-cal" aria-label="Monthly outage calendar">
+                <small>S</small><small>M</small><small>T</small><small>W</small><small>T</small><small>F</small><small>S</small>
+                <?php for ($i = $firstDow - 1; $i >= 0; $i--): ?>
+                    <span class="cal-mute"><?= $prevMonthDays - $i ?></span>
+                <?php endfor; ?>
+                <?php for ($d = 1; $d <= $daysInMonth; $d++): ?>
+                    <?php
+                    $cls = '';
+                    if ($d === $todayDay) {
+                        $cls = 'cal-today';
+                    } elseif (isset($calDayMap[$d])) {
+                        $cls = $calDayMap[$d];
+                    }
+                    ?>
+                    <span class="<?= $cls ?>"><?= $d ?></span>
+                <?php endfor; ?>
+                <?php
+                $totalCells = $firstDow + $daysInMonth;
+                $trailing = (7 - ($totalCells % 7)) % 7;
+                for ($n = 1; $n <= $trailing; $n++):
+                ?>
+                    <span class="cal-mute"><?= $n ?></span>
+                <?php endfor; ?>
+            </div>
+            <div class="cal-legend">
+                <span><i class="cal-dot" style="background: #E01A4F;"></i> Today</span>
+                <span><i class="cal-dot" style="background: #DCE9FD;"></i> Scheduled</span>
+                <span><i class="cal-dot" style="background: #E8E8EA;"></i> Past</span>
+            </div>
+        </section>
+    </aside>
 </div>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -19,14 +19,18 @@ require __DIR__ . '/includes/header.php';
 
 <nav class="auth-nav">
     <a href="<?= e(base_url('index.php')) ?>" class="auth-brand">
-        <img src="<?= e(base_url('assets/images/logo.svg')) ?>" alt="ABISO logo" width="32" height="32">
-        <span>ABISO</span>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e01a4f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+            <path d="M10.3 21a2 2 0 0 0 3.4 0"></path>
+        </svg>
+        <span>Abiso</span>
     </a>
     <a href="<?= e(base_url('login.php')) ?>" class="btn btn-secondary btn-sm">Sign In</a>
 </nav>
 
 <main class="auth-wrap">
-    <div class="auth-card" style="max-width: 480px;">
+    <div class="auth-card" style="max-width: 500px;">
+        <div class="auth-pill">Resident Portal</div>
         <h1>Create Resident Account</h1>
         <p class="auth-sub">Stay notified about scheduled and emergency power interruptions in your barangay.</p>
 
@@ -65,7 +69,7 @@ require __DIR__ . '/includes/header.php';
                 </div>
             </div>
 
-            <button type="submit" id="registerSubmit" class="btn btn-primary btn-block btn-lg mt-2">
+            <button type="submit" id="registerSubmit" class="btn btn-accent btn-block btn-lg mt-2">
                 Create Account
             </button>
         </form>

@@ -38,8 +38,11 @@ require __DIR__ . '/includes/header.php';
 <header class="pub-header" id="home">
     <div class="container pub-nav">
         <a href="<?= e(base_url('index.php')) ?>" class="auth-brand">
-            <img src="<?= e(base_url('assets/images/logo.svg')) ?>" alt="ABISO logo" width="34" height="34">
-            <span>ABISO</span>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e01a4f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+                <path d="M10.3 21a2 2 0 0 0 3.4 0"></path>
+            </svg>
+            <span>Abiso</span>
         </a>
 
         <nav class="pub-links" id="pubLinks" aria-label="Main navigation">
@@ -52,12 +55,12 @@ require __DIR__ . '/includes/header.php';
 
         <div class="pub-actions">
             <?php if ($user): ?>
-                <a href="<?= e(dashboard_url_for_role($user['role'])) ?>" class="btn btn-primary btn-sm">
+                <a href="<?= e(dashboard_url_for_role($user['role'])) ?>" class="btn btn-accent btn-sm">
                     Go to Dashboard
                 </a>
             <?php else: ?>
                 <a href="<?= e(base_url('login.php')) ?>" class="btn btn-secondary btn-sm">Login</a>
-                <a href="<?= e(base_url('register.php')) ?>" class="btn btn-primary btn-sm">Get Started</a>
+                <a href="<?= e(base_url('register.php')) ?>" class="btn btn-accent btn-sm">Get Started</a>
             <?php endif; ?>
             <button type="button" class="icon-btn pub-mobile-toggle" id="pubMobileToggle" aria-label="Toggle menu">
                 <?= icon('menu', 20) ?>
@@ -296,9 +299,12 @@ require __DIR__ . '/includes/header.php';
     <div class="container">
         <div class="footer-grid">
             <div>
-                <div class="brand-link mb-2">
-                    <img src="<?= e(base_url('assets/images/logo.svg')) ?>" alt="ABISO logo" width="30" height="30">
-                    <span class="brand-name">ABISO</span>
+                <div class="brand-link mb-2" style="justify-content: flex-start;">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e01a4f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+                        <path d="M10.3 21a2 2 0 0 0 3.4 0"></path>
+                    </svg>
+                    <span class="brand-name" style="color: #FFFFFF;">Abiso</span>
                 </div>
                 <p>Community Power Interruption Alert System. Stay Informed. Be Prepared.</p>
             </div>
