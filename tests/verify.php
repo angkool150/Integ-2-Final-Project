@@ -330,4 +330,47 @@ check($r['status'] === 429, 'Locked-out client blocked with 429 even with valid 
 
 $db1->getConnection()->exec("DELETE FROM login_attempts WHERE ip_address IN ('127.0.0.1', '::1')");
 
+// ---------------------------------------------------------------------------
+// 10. PHP Preference Cookie ("Remember my email")
+// ---------------------------------------------------------------------------
+$cookieClient = new HttpClient($baseUrl);
+$r = $cookieClient->request('POST', 'api/auth/login.php', [
+    'email' => 'juan@abiso.local',
+    'password' => 'Resident123!',
+    'remember_email' => true,
+]);
+$setCookieHeaders = array_values(array_filter(
+    $r['headers'],
+    static fn(string $h): bool => stripos($h, 'Set-Cookie: abiso_remember_email=') === 0
+));
+check(
+    $r['status'] === 200 && count($setCookieHeaders) > 0 && str_contains($setCookieHeaders[0], 'juan%40abiso.local'),
+    'Login with remember_email=true sets abiso_remember_email preference cookie'
+);
+
+$r = $cookieClient->request('POST', 'api/auth/logout.php', []);
+check($r['status'] === 200, 'Logout succeeds while preserving preference cookie');
+
+$r = $cookieClient->request('GET', 'login.php');
+check(
+    $r['status'] === 200
+    && str_contains($r['body'], 'value="juan@abiso.local"')
+    && preg_match('/id="remember_email"[^>]*checked/i', $r['body']) === 1,
+    'GET login.php pre-fills remembered email and checks Remember my email from cookie'
+);
+
+$r = $cookieClient->request('POST', 'api/auth/login.php', [
+    'email' => 'juan@abiso.local',
+    'password' => 'Resident123!',
+    'remember_email' => false,
+]);
+$clearCookieHeaders = array_values(array_filter(
+    $r['headers'],
+    static fn(string $h): bool => stripos($h, 'Set-Cookie: abiso_remember_email=deleted') === 0
+));
+check(
+    $r['status'] === 200 && count($clearCookieHeaders) > 0,
+    'Login with remember_email=false clears abiso_remember_email preference cookie'
+);
+
 echo "\nALL {$passed} CHECKS PASSED!\n";

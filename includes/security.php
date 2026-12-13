@@ -96,6 +96,37 @@ function clean_string(mixed $value, int $maxLength = 255): string
     return $str;
 }
 
+const REMEMBER_EMAIL_COOKIE = 'abiso_remember_email';
+
+function is_https_request(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['SERVER_PORT'] ?? null) === '443');
+}
+
+function set_remember_email_cookie(?string $email): void
+{
+    if (headers_sent()) {
+        return;
+    }
+
+    $valid = ($email !== null && filter_var($email, FILTER_VALIDATE_EMAIL)) ? $email : '';
+    setcookie(REMEMBER_EMAIL_COOKIE, $valid, [
+        'expires' => $valid !== '' ? time() + (60 * 60 * 24 * 30) : time() - 3600,
+        'path' => '/',
+        'domain' => '',
+        'secure' => is_https_request(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+function get_remembered_email(): string
+{
+    $raw = strtolower(clean_string($_COOKIE[REMEMBER_EMAIL_COOKIE] ?? '', 160));
+    return filter_var($raw, FILTER_VALIDATE_EMAIL) ? $raw : '';
+}
+
 function set_security_headers(): void
 {
     if (headers_sent()) {

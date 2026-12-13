@@ -20,6 +20,7 @@ if ($retryAfter > 0) {
 $body = read_json_body();
 $email = strtolower(clean_string($body['email'] ?? '', 160));
 $password = (string) ($body['password'] ?? '');
+$rememberEmail = !empty($body['remember_email']);
 
 if ($email === '' || $password === '') {
     json_error('Please enter your email address and password.', 400);
@@ -55,6 +56,7 @@ try {
 
     login_rate_limit_reset();
     login_user($user);
+    set_remember_email_cookie($rememberEmail ? (string) $user['email'] : null);
 
     json_response([
         'success' => true,

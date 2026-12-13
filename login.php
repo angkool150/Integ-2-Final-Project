@@ -8,6 +8,7 @@ require_guest();
 $pageTitle = 'Log in';
 $layout = 'auth';
 $retryAfter = login_rate_limit_remaining();
+$rememberedEmail = get_remembered_email();
 
 require __DIR__ . '/includes/header.php';
 ?>
@@ -41,7 +42,7 @@ require __DIR__ . '/includes/header.php';
 
                 <div class="form-group">
                     <label class="form-label" for="email">Email address</label>
-                    <input type="email" id="email" name="email" class="form-control" placeholder="you@example.com" required autocomplete="email">
+                    <input type="email" id="email" name="email" class="form-control" placeholder="you@example.com" value="<?= e($rememberedEmail) ?>" required autocomplete="email">
                 </div>
 
                 <div class="form-group">
@@ -51,6 +52,11 @@ require __DIR__ . '/includes/header.php';
                         <button type="button" class="pw-inline-toggle" id="toggleLoginPass" aria-label="Show password" aria-pressed="false">Show</button>
                     </div>
                 </div>
+
+                <label for="remember_email" style="display: flex; align-items: center; gap: 8px; font-size: 0.875rem; color: var(--text-secondary); cursor: pointer; user-select: none; margin: -4px 0 4px;">
+                    <input type="checkbox" id="remember_email" name="remember_email" <?= $rememberedEmail !== '' ? 'checked' : '' ?> style="width: 16px; height: 16px; accent-color: var(--navy-800); cursor: pointer;">
+                    <span>Remember my email</span>
+                </label>
 
                 <button type="submit" id="loginSubmit" class="auth-submit-btn">Log in</button>
 
@@ -83,7 +89,7 @@ $extraScript = <<<HTML
     const fillAdminBtn = document.getElementById('fillAdminBtn');
     const fillResidentBtn = document.getElementById('fillResidentBtn');
     const togglePass = document.getElementById('toggleLoginPass');
-    const lockableControls = [form.email, form.password, submitBtn, fillAdminBtn, fillResidentBtn].filter(Boolean);
+    const lockableControls = [form.email, form.password, form.remember_email, submitBtn, fillAdminBtn, fillResidentBtn].filter(Boolean);
     const initialRetryAfter = {$initialRetryAfter};
     let lockoutTimer = null;
 
@@ -164,7 +170,7 @@ $extraScript = <<<HTML
         try {
             const res = await Abiso.api('api/auth/login.php', {
                 method: 'POST',
-                body: { email, password },
+                body: { email, password, remember_email: Boolean(form.remember_email?.checked) },
             });
             window.location.href = res.redirect;
         } catch (err) {
