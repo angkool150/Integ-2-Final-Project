@@ -67,7 +67,7 @@ $headerMeta = ($activeNav === 'dashboard' && $topbarSubtext !== '')
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <title><?= e($pageTitle) ?> | Abiso</title>
-    <link rel="icon" type="image/svg+xml" href="<?= e(base_url('assets/images/logo.svg')) ?>">
+    <link rel="icon" type="image/png" href="<?= e(base_url('assets/images/logo-mark.png')) ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -90,9 +90,7 @@ $headerMeta = ($activeNav === 'dashboard' && $topbarSubtext !== '')
     <aside class="sidebar" id="appSidebar" aria-label="Primary navigation">
         <div class="sidebar-brand">
             <a href="<?= e(dashboard_url_for_role($user['role'])) ?>" class="brand-link">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E01A4F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/>
-                </svg>
+                <img src="<?= e(base_url('assets/images/logo-mark.png')) ?>" alt="" class="brand-logo" aria-hidden="true">
                 <span class="brand-name">Abiso</span>
             </a>
         </div>

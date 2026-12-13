@@ -256,6 +256,15 @@ a:hover { text-decoration: underline; }
     letter-spacing: -0.02em;
     color: #FFFFFF;
 }
+.brand-logo {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    flex-shrink: 0;
+    display: block;
+}
+.brand-logo-sm { width: 26px; height: 26px; }
+.brand-logo-lg { width: 36px; height: 36px; }
 
 .sidebar-nav {
     flex: 1;

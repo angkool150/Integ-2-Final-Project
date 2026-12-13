@@ -16,9 +16,7 @@ require __DIR__ . '/includes/header.php';
     <div class="auth-split-card">
         <aside class="auth-brand-panel" aria-label="About Abiso">
             <a href="<?= e(base_url('index.php')) ?>" class="brand-link" style="justify-content: flex-start;">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#E01A4F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/>
-                </svg>
+                <img src="<?= e(base_url('assets/images/logo-mark.png')) ?>" alt="" class="brand-logo brand-logo-lg" aria-hidden="true">
                 <span class="brand-name" style="font-size: 28px;">Abiso</span>
             </a>
 
