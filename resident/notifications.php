@@ -136,6 +136,9 @@ $extraScript = <<<'HTML'
             btn.addEventListener('click', () => {
                 selectedId = Number(btn.dataset.id);
                 renderList();
+                if (window.innerWidth <= 1100) {
+                    detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
             });
         });
 
