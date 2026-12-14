@@ -119,6 +119,14 @@ $admin = new HttpClient($baseUrl);
 // Public GET endpoints
 $r = $resident->request('GET', 'api/announcements/index.php');
 check($r['status'] === 200 && ($r['json']['success'] ?? false) === true, 'GET /api/announcements/index.php returns 200 JSON');
+$firstPublicAnn = $r['json']['data'][0] ?? null;
+check(
+    is_array($firstPublicAnn)
+    && !array_key_exists('admin_id', $firstPublicAnn)
+    && !array_key_exists('admin_name', $firstPublicAnn)
+    && !array_key_exists('notified_count', $firstPublicAnn),
+    'Public GET /api/announcements/index.php omits internal admin metadata'
+);
 
 $r = $resident->request('GET', 'api/barangays/index.php');
 check($r['status'] === 200 && count($r['json']['data'] ?? []) === 26, 'GET /api/barangays/index.php returns all 26 Mati City barangays');
@@ -150,6 +158,18 @@ check($r['status'] === 403, 'Resident blocked from admin residents API (403)');
 
 $r = $resident->request('PUT', 'api/auth/profile.php', ['full_name' => 'Hacker', 'email' => $testEmail, 'role' => 'admin']);
 check($r['status'] === 403, 'Resident blocked from changing own role via profile API (403)');
+
+$r = $resident->request('PUT', 'api/auth/profile.php', [
+    'action' => 'password',
+    'current_password' => 'TestPass123!',
+    'new_password' => 'NewTestPass123!',
+    'confirm_password' => '',
+]);
+check($r['status'] === 400, 'Empty confirm_password is rejected by password update API (400)');
+
+$r = $resident->request('GET', 'logout.php', null, true, false);
+$profileAfterGetLogout = $resident->request('GET', 'api/auth/profile.php');
+check($r['status'] === 302 && $profileAfterGetLogout['status'] === 200, 'GET logout.php does not log out an authenticated session (CSRF protection)');
 
 $r = $resident->request('GET', 'admin/dashboard.php', null, true, false);
 check($r['status'] === 302, 'Resident redirected away from admin/dashboard.php');
@@ -236,6 +256,23 @@ check(count($r['json']['data']['history'] ?? []) === 1, 'Report status transitio
 // ---------------------------------------------------------------------------
 // 7. DEMO 3: PUT/DELETE CRUD on Announcements, Barangays (with FK protection), Subscriptions
 // ---------------------------------------------------------------------------
+$r = $admin->request('GET', 'api/announcements/index.php');
+$firstAdminAnn = $r['json']['data'][0] ?? null;
+check(
+    $r['status'] === 200
+    && is_array($firstAdminAnn)
+    && array_key_exists('admin_id', $firstAdminAnn)
+    && array_key_exists('admin_name', $firstAdminAnn)
+    && array_key_exists('notified_count', $firstAdminAnn),
+    'Admin GET /api/announcements/index.php includes admin metadata'
+);
+
+$r = $admin->request('PUT', 'api/announcements/index.php', [
+    'id' => $testAnnouncementId,
+    'title' => 'Hi',
+]);
+check($r['status'] === 400 && !empty($r['json']['errors']['title']), 'Admin PUT announcement returns structured per-field errors on invalid input');
+
 $r = $admin->request('PUT', 'api/announcements/index.php', [
     'id' => $testAnnouncementId,
     'status' => 'Resolved',
@@ -293,6 +330,15 @@ foreach ([
 // Cleanup temporary verification resident (cascades its test report)
 $r = $admin->request('DELETE', 'api/residents/index.php?id=' . $testUserId);
 check($r['status'] === 200, 'Cleanup: Admin deletes temporary verification resident account');
+
+// Stale session after account deletion must invalidate cleanly (no fatal/warning)
+$r = $resident->request('GET', 'resident/profile.php', null, true, false);
+check(
+    $r['status'] === 302 && !preg_match('/(Fatal error|Warning:|Notice:|Parse error)/i', $r['body']),
+    'Deleted resident session redirects cleanly on resident/profile.php'
+);
+$r = $resident->request('GET', 'api/auth/profile.php');
+check($r['status'] === 401, 'Deleted resident session is rejected with 401 on protected API');
 
 // ---------------------------------------------------------------------------
 // 9. Login Rate Limiter (5 failed tries -> 60s lockout)

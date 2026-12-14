@@ -5,9 +5,9 @@ require_once __DIR__ . '/../../includes/api.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $user = api_require_auth();
-$conn = Database::getInstance()->getConnection();
 
 try {
+    $conn = Database::getInstance()->getConnection();
     if ($method === 'GET') {
         if ($user['role'] === 'admin') {
             $announcementId = isset($_GET['announcement_id']) ? (int) $_GET['announcement_id'] : 0;

@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../includes/api.php';
@@ -7,26 +8,26 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     json_error('Method not allowed. Use POST.', 405);
 }
 
-$retryAfter = login_rate_limit_remaining();
-if ($retryAfter > 0) {
-    header('Retry-After: ' . $retryAfter);
-    json_response([
-        'success' => false,
-        'message' => "Too many failed login attempts. Please wait {$retryAfter} seconds before trying again.",
-        'retry_after' => $retryAfter,
-    ], 429);
-}
-
 $body = read_json_body();
 $email = strtolower(clean_string($body['email'] ?? '', 160));
 $password = (string) ($body['password'] ?? '');
 $rememberEmail = !empty($body['remember_email']);
 
-if ($email === '' || $password === '') {
-    json_error('Please enter your email address and password.', 400);
-}
-
 try {
+    $retryAfter = login_rate_limit_remaining();
+    if ($retryAfter > 0) {
+        header('Retry-After: ' . $retryAfter);
+        json_response([
+            'success' => false,
+            'message' => "Too many failed login attempts. Please wait {$retryAfter} seconds before trying again.",
+            'retry_after' => $retryAfter,
+        ], 429);
+    }
+
+    if ($email === '' || $password === '') {
+        json_error('Please enter your email address and password.', 400);
+    }
+
     $user = false;
     if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $conn = Database::getInstance()->getConnection();

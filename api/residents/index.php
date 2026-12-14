@@ -5,9 +5,9 @@ require_once __DIR__ . '/../../includes/api.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 api_require_role('admin');
-$conn = Database::getInstance()->getConnection();
 
 try {
+    $conn = Database::getInstance()->getConnection();
     if ($method === 'GET') {
         $sql = "SELECT u.id, u.full_name, u.email, u.created_at,
                        b.id AS barangay_id, b.barangay_name,
@@ -24,8 +24,8 @@ try {
             $params[':barangay_id'] = (int) $_GET['barangay_id'];
         }
         if (!empty($_GET['search'])) {
-            $sql .= ' AND (u.full_name LIKE :s1 OR u.email LIKE :s2)';
-            $term = '%' . clean_string($_GET['search'], 100) . '%';
+            $sql .= " AND (u.full_name LIKE :s1 ESCAPE '\\\\' OR u.email LIKE :s2 ESCAPE '\\\\')";
+            $term = '%' . escape_like(clean_string($_GET['search'], 100)) . '%';
             $params[':s1'] = $term;
             $params[':s2'] = $term;
         }

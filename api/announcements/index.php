@@ -1,27 +1,34 @@
 <?php
+
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../includes/api.php';
 require_once __DIR__ . '/../../services/NotificationService.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
-$conn = Database::getInstance()->getConnection();
 
 $validAnnouncementTypes = ['Scheduled', 'Emergency'];
 $validStatuses = ['Upcoming', 'Ongoing', 'Resolved', 'Cancelled'];
 
 try {
+    $conn = Database::getInstance()->getConnection();
+
     if ($method === 'GET') {
         $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+        $isAdminViewer = is_admin();
 
-        $baseSql = "SELECT a.id, a.admin_id, a.barangay_id, a.title, a.description,
+        $adminCols = $isAdminViewer
+            ? ", a.admin_id, u.full_name AS admin_name,
+               (SELECT COUNT(*) FROM notifications n WHERE n.announcement_id = a.id) AS notified_count"
+            : '';
+        $adminJoin = $isAdminViewer ? ' INNER JOIN users u ON u.id = a.admin_id' : '';
+
+        $baseSql = "SELECT a.id, a.barangay_id, a.title, a.description,
                            a.announcement_type,
                            a.start_datetime, a.end_datetime, a.status, a.created_at,
-                           b.barangay_name, u.full_name AS admin_name,
-                           (SELECT COUNT(*) FROM notifications n WHERE n.announcement_id = a.id) AS notified_count
+                           b.barangay_name{$adminCols}
                     FROM announcements a
-                    INNER JOIN barangays b ON b.id = a.barangay_id
-                    INNER JOIN users u ON u.id = a.admin_id";
+                    INNER JOIN barangays b ON b.id = a.barangay_id{$adminJoin}";
 
         if ($id > 0) {
             $stmt = $conn->prepare($baseSql . ' WHERE a.id = :id LIMIT 1');
@@ -52,8 +59,8 @@ try {
             $where[] = "a.status IN ('Upcoming', 'Ongoing')";
         }
         if (!empty($_GET['search'])) {
-            $where[] = '(a.title LIKE :search OR a.description LIKE :search2 OR b.barangay_name LIKE :search3)';
-            $term = '%' . clean_string($_GET['search'], 100) . '%';
+            $where[] = "(a.title LIKE :search ESCAPE '\\\\' OR a.description LIKE :search2 ESCAPE '\\\\' OR b.barangay_name LIKE :search3 ESCAPE '\\\\')";
+            $term = '%' . escape_like(clean_string($_GET['search'], 100)) . '%';
             $params[':search'] = $term;
             $params[':search2'] = $term;
             $params[':search3'] = $term;
@@ -211,15 +218,34 @@ try {
             : (string) $existing['end_datetime'];
         $status = array_key_exists('status', $body) ? clean_string($body['status'], 20) : (string) $existing['status'];
 
-        if (
-            $barangayId <= 0 ||
-            mb_strlen($title) < 4 ||
-            mb_strlen($description) < 10 ||
-            !in_array($announcementType, $validAnnouncementTypes, true) ||
-            !$startDatetime || !$endDatetime || $endDatetime < $startDatetime ||
-            !in_array($status, $validStatuses, true)
-        ) {
-            json_error('Invalid power announcement fields provided.', 400);
+        $errors = [];
+        if ($barangayId <= 0) {
+            $errors['barangay_id'] = 'Select an affected barangay.';
+        }
+        if (mb_strlen($title) < 4) {
+            $errors['title'] = 'Title must be at least 4 characters.';
+        }
+        if (mb_strlen($description) < 10) {
+            $errors['description'] = 'Description must be at least 10 characters.';
+        }
+        if (!in_array($announcementType, $validAnnouncementTypes, true)) {
+            $errors['announcement_type'] = 'Select Scheduled or Emergency.';
+        }
+        if (!$startDatetime) {
+            $errors['start_datetime'] = 'Provide a valid start date and time.';
+        }
+        if (!$endDatetime) {
+            $errors['end_datetime'] = 'Provide a valid expected end date and time.';
+        }
+        if ($startDatetime && $endDatetime && $endDatetime < $startDatetime) {
+            $errors['end_datetime'] = 'Expected end date/time must be after start date/time.';
+        }
+        if (!in_array($status, $validStatuses, true)) {
+            $errors['status'] = 'Invalid interruption status.';
+        }
+
+        if ($errors) {
+            json_error('Please correct the highlighted announcement fields.', 400, $errors);
         }
 
         $brgyCheck = $conn->prepare('SELECT id FROM barangays WHERE id = :id LIMIT 1');
@@ -291,7 +317,7 @@ try {
 
     json_error('Method not allowed. Use GET, POST, PUT, or DELETE.', 405);
 } catch (Throwable $e) {
-    if ($conn->inTransaction()) {
+    if (isset($conn) && $conn->inTransaction()) {
         $conn->rollBack();
     }
     error_log('Announcements API error: ' . $e->getMessage());

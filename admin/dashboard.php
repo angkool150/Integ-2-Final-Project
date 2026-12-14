@@ -28,22 +28,37 @@ $activeAnnouncements = $conn->query(
      LIMIT 6"
 )->fetchAll();
 
+$monthStartTs = strtotime(date('Y-m-01 00:00:00'));
+$monthEndTs = strtotime(date('Y-m-t 23:59:59'));
 $monthStart = date('Y-m-01 00:00:00');
 $monthEnd = date('Y-m-t 23:59:59');
 $calStmt = $conn->prepare(
-    "SELECT DAY(start_datetime) AS day_num, status
-     FROM announcements
-     WHERE start_datetime BETWEEN :ms AND :me"
+    "SELECT a.title, a.start_datetime, a.end_datetime, a.status, b.barangay_name
+     FROM announcements a
+     INNER JOIN barangays b ON b.id = a.barangay_id
+     WHERE a.start_datetime <= :me AND a.end_datetime >= :ms"
 );
 $calStmt->execute([':ms' => $monthStart, ':me' => $monthEnd]);
 $calDayMap = [];
+$calDayTitles = [];
 foreach ($calStmt->fetchAll() as $ev) {
-    $d = (int) $ev['day_num'];
+    $evStart = max($monthStartTs, strtotime((string) $ev['start_datetime']) ?: $monthStartTs);
+    $evEnd = min($monthEndTs, strtotime((string) $ev['end_datetime']) ?: $evStart);
+    if ($evEnd < $evStart) {
+        $evEnd = $evStart;
+    }
+    $firstDay = (int) date('j', $evStart);
+    $lastDay = (int) date('j', $evEnd);
     $st = (string) $ev['status'];
-    if ($st === 'Upcoming' || $st === 'Ongoing') {
-        $calDayMap[$d] = 'cal-sch';
-    } elseif (!isset($calDayMap[$d])) {
-        $calDayMap[$d] = 'cal-done';
+    $label = $ev['barangay_name'] . ': ' . $ev['title'] . ' (' . $st . ')';
+
+    for ($day = $firstDay; $day <= $lastDay; $day++) {
+        if ($st === 'Upcoming' || $st === 'Ongoing') {
+            $calDayMap[$day] = 'cal-sch';
+        } elseif (!isset($calDayMap[$day])) {
+            $calDayMap[$day] = 'cal-done';
+        }
+        $calDayTitles[$day][] = $label;
     }
 }
 
@@ -123,7 +138,7 @@ require __DIR__ . '/../includes/header.php';
                     <?php
                     $isEm = ($a['announcement_type'] === 'Emergency');
                     $chipClass = $isEm ? 'chip-r' : 'chip-b';
-                    $badgeClass = $isEm ? 'badge-emergency' : 'badge-scheduled';
+                    $badgeClass = badge_class((string) $a['status']);
                     ?>
                     <article class="advisory-row">
                         <span class="chip-i <?= $chipClass ?>">
@@ -172,14 +187,19 @@ require __DIR__ . '/../includes/header.php';
                 <?php endfor; ?>
                 <?php for ($d = 1; $d <= $daysInMonth; $d++): ?>
                     <?php
-                    $cls = '';
+                    $classes = [];
                     if ($d === $todayDay) {
-                        $cls = 'cal-today';
+                        $classes[] = 'cal-today';
+                        if (isset($calDayMap[$d]) && $calDayMap[$d] === 'cal-sch') {
+                            $classes[] = 'cal-has-event';
+                        }
                     } elseif (isset($calDayMap[$d])) {
-                        $cls = $calDayMap[$d];
+                        $classes[] = $calDayMap[$d];
                     }
+                    $cls = implode(' ', $classes);
+                    $dayTip = isset($calDayTitles[$d]) ? implode(' | ', $calDayTitles[$d]) : '';
                     ?>
-                    <span class="<?= $cls ?>"><?= $d ?></span>
+                    <span<?= $cls !== '' ? ' class="' . $cls . '"' : '' ?><?= $dayTip !== '' ? ' title="' . e($dayTip) . '"' : '' ?>><?= $d ?></span>
                 <?php endfor; ?>
                 <?php
                 $totalCells = $firstDow + $daysInMonth;

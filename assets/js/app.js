@@ -184,6 +184,9 @@
                 toast('You have a new interruption notification.', 'info');
             }
             lastKnownUnread = unread;
+            if (isPoll) {
+                window.dispatchEvent(new CustomEvent('abiso:notifications-updated', { detail: { unread } }));
+            }
 
             const listEl = document.getElementById('notifDropdownList');
             if (!listEl) return;
@@ -271,6 +274,7 @@
                     updateUnreadBadges(0);
                     lastKnownUnread = 0;
                     fetchResidentNotifications(false);
+                    window.dispatchEvent(new CustomEvent('abiso:notifications-updated', { detail: { unread: 0, markAll: true } }));
                     toast('All notifications marked as read.', 'success');
                 } catch (err) {
                     toast(err.message, 'error');

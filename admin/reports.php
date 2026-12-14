@@ -181,8 +181,7 @@ $extraScript = <<<'HTML'
                     Abiso.toast(up.message, 'success');
                     loadReports();
                     if (status === 'Verified') {
-                        document.getElementById('issueAdvisoryLink')?.classList.remove('is-hidden');
-                        Abiso.setLoading(saveBtn, false);
+                        await openReviewModal(r.id);
                     } else {
                         Abiso.modal.close();
                     }

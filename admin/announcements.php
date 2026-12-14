@@ -138,12 +138,18 @@ $extraScript = <<<'HTML'
         tbody.querySelectorAll('.status-select').forEach((sel) => {
             sel.addEventListener('change', async () => {
                 const id = Number(sel.dataset.id);
+                const newStatus = sel.value;
                 try {
                     await Abiso.api('api/announcements/index.php', {
                         method: 'PUT',
-                        body: { id, status: sel.value },
+                        body: { id, status: newStatus },
                     });
-                    Abiso.toast('Power interruption status updated to ' + sel.value + '.', 'success');
+                    const cached = rowsCache.find((x) => Number(x.id) === id);
+                    if (cached) cached.status = newStatus;
+                    Abiso.toast('Power interruption status updated to ' + newStatus + '.', 'success');
+                    if (filters.status.value && filters.status.value !== newStatus) {
+                        loadAnnouncements();
+                    }
                 } catch (err) {
                     Abiso.toast(err.message, 'error');
                     loadAnnouncements();

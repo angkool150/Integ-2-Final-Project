@@ -44,8 +44,6 @@ if ($myBarangayId > 0) {
     }
 }
 
-$defaultScope = $myBarangayId > 0 ? 'all' : 'all';
-
 require __DIR__ . '/../includes/header.php';
 ?>
 
@@ -58,8 +56,15 @@ require __DIR__ . '/../includes/header.php';
                 <div class="ann-status-title">
                     <?= $bannerActiveCount ?> active interruption<?= $bannerActiveCount === 1 ? '' : 's' ?> listed for <?= e($myBarangayName) ?>
                 </div>
+                <?php
+                $bfStart = strtotime($bannerFirstActive['start_datetime']);
+                $bfEnd = strtotime($bannerFirstActive['end_datetime']);
+                $bfEndStr = date('Y-m-d', $bfStart) === date('Y-m-d', $bfEnd)
+                    ? date('g:i A', $bfEnd)
+                    : date('M j, g:i A', $bfEnd);
+                ?>
                 <div class="ann-status-sub">
-                    <?= e($bannerFirstActive['title']) ?> · <?= e(date('M j, g:i A', strtotime($bannerFirstActive['start_datetime']))) ?> – <?= e(date('g:i A', strtotime($bannerFirstActive['end_datetime']))) ?>
+                    <?= e($bannerFirstActive['title']) ?> · <?= e(date('M j, g:i A', $bfStart)) ?> – <?= e($bfEndStr) ?>
                 </div>
             </div>
         <?php elseif ($myBarangayId > 0): ?>
@@ -131,7 +136,12 @@ $extraScript = <<<HTML
         const mon = Number.isNaN(s.getTime()) ? '---' : s.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
         const day = Number.isNaN(s.getTime()) ? '--' : String(s.getDate());
         const sTime = Number.isNaN(s.getTime()) ? '' : s.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-        const eTime = Number.isNaN(e.getTime()) ? '' : e.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+        const sameDay = !Number.isNaN(s.getTime()) && !Number.isNaN(e.getTime()) && s.toDateString() === e.toDateString();
+        const eTime = Number.isNaN(e.getTime())
+            ? ''
+            : (sameDay
+                ? e.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+                : e.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
         return { mon, day, range: sTime && eTime ? (sTime + ' – ' + eTime) : sTime };
     }
 
@@ -152,7 +162,7 @@ $extraScript = <<<HTML
             listEl.innerHTML = items.map((a) => {
                 const isEm = a.announcement_type === 'Emergency';
                 const p = fmtParts(a.start_datetime, a.end_datetime);
-                const statusBadge = a.status === 'Resolved' ? 'badge-muted'
+                const statusBadge = a.status === 'Resolved' ? 'badge-success'
                     : a.status === 'Cancelled' ? 'badge-muted'
                     : a.status === 'Ongoing' ? 'badge-emergency'
                     : 'badge-scheduled';

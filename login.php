@@ -7,7 +7,14 @@ require_guest();
 
 $pageTitle = 'Log in';
 $layout = 'auth';
-$retryAfter = login_rate_limit_remaining();
+$retryAfter = 0;
+$dbLoadError = '';
+try {
+    $retryAfter = login_rate_limit_remaining();
+} catch (Throwable $e) {
+    error_log('Login page DB error: ' . $e->getMessage());
+    $dbLoadError = 'Unable to connect to the database right now. Make sure MySQL is running in XAMPP.';
+}
 $rememberedEmail = get_remembered_email();
 
 require __DIR__ . '/includes/header.php';
@@ -38,7 +45,7 @@ require __DIR__ . '/includes/header.php';
                 <h1>Welcome back</h1>
                 <p class="auth-sub">Log in to see alerts for your barangay.</p>
 
-                <div id="loginAlert" class="alert-banner alert-banner-emergency is-hidden" role="alert" style="margin-bottom: 0;"></div>
+                <div id="loginAlert" class="alert-banner alert-banner-emergency <?= $dbLoadError !== '' ? '' : 'is-hidden' ?>" role="alert" style="margin-bottom: 0;"><?= e($dbLoadError) ?></div>
 
                 <div class="form-group">
                     <label class="form-label" for="email">Email address</label>
@@ -63,16 +70,6 @@ require __DIR__ . '/includes/header.php';
                 <p style="margin: 0; text-align: center;">
                     <a href="<?= e(base_url('index.php')) ?>" class="auth-back-link">&larr; Back to home</a>
                 </p>
-
-                <div class="demo-box" style="margin-top: 4px;">
-                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-                        <strong>Demo accounts</strong>
-                        <div style="display: flex; gap: 6px;">
-                            <button type="button" class="btn btn-soft-blue btn-sm" id="fillAdminBtn" style="min-height: 30px; padding: 0 12px; font-size: 12px;">Admin</button>
-                            <button type="button" class="btn btn-white btn-sm" id="fillResidentBtn" style="min-height: 30px; padding: 0 12px; font-size: 12px; box-shadow: var(--shadow-sm);">Resident</button>
-                        </div>
-                    </div>
-                </div>
             </form>
         </section>
     </div>
@@ -86,10 +83,8 @@ $extraScript = <<<HTML
     const form = document.getElementById('loginForm');
     const alertBox = document.getElementById('loginAlert');
     const submitBtn = document.getElementById('loginSubmit');
-    const fillAdminBtn = document.getElementById('fillAdminBtn');
-    const fillResidentBtn = document.getElementById('fillResidentBtn');
     const togglePass = document.getElementById('toggleLoginPass');
-    const lockableControls = [form.email, form.password, form.remember_email, submitBtn, fillAdminBtn, fillResidentBtn].filter(Boolean);
+    const lockableControls = [form.email, form.password, form.remember_email, togglePass, submitBtn].filter(Boolean);
     const initialRetryAfter = {$initialRetryAfter};
     let lockoutTimer = null;
 
@@ -143,15 +138,6 @@ $extraScript = <<<HTML
     if (initialRetryAfter > 0) {
         startLockoutCountdown(initialRetryAfter);
     }
-
-    fillAdminBtn?.addEventListener('click', () => {
-        form.email.value = 'admin@abiso.local';
-        form.password.value = 'Admin123!';
-    });
-    fillResidentBtn?.addEventListener('click', () => {
-        form.email.value = 'juan@abiso.local';
-        form.password.value = 'Resident123!';
-    });
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();

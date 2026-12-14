@@ -5,11 +5,11 @@ require_once __DIR__ . '/../../includes/api.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $user = api_require_auth();
-$conn = Database::getInstance()->getConnection();
 
 $validStatuses = ['Pending', 'Verified', 'Rejected', 'Resolved'];
 
 try {
+    $conn = Database::getInstance()->getConnection();
     if ($method === 'GET') {
         $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 
@@ -193,7 +193,7 @@ try {
 
     json_error('Method not allowed. Use GET, POST, or PUT.', 405);
 } catch (Throwable $e) {
-    if ($conn->inTransaction()) {
+    if (isset($conn) && $conn->inTransaction()) {
         $conn->rollBack();
     }
     error_log('Reports API error: ' . $e->getMessage());

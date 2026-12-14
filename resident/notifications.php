@@ -213,6 +213,7 @@ $extraScript = <<<'HTML'
             try {
                 const up = await Abiso.api('api/notifications/index.php', { method: 'PUT', body: { id: Number(n.id) } });
                 Abiso.updateUnreadBadges(up.unread_count);
+                Abiso.refreshNotifications();
                 Abiso.toast('Marked as read.', 'success');
                 loadNotifications();
             } catch (err) {
@@ -249,6 +250,7 @@ $extraScript = <<<'HTML'
         try {
             const res = await Abiso.api('api/notifications/index.php', { method: 'PUT', body: { mark_all: true } });
             Abiso.updateUnreadBadges(0);
+            Abiso.refreshNotifications();
             Abiso.toast(res.message, 'success');
             loadNotifications();
         } catch (err) {
@@ -257,8 +259,8 @@ $extraScript = <<<'HTML'
     });
 
     refreshBtn.addEventListener('click', loadNotifications);
+    window.addEventListener('abiso:notifications-updated', loadNotifications);
     loadNotifications();
-    setInterval(loadNotifications, 30000);
 })();
 </script>
 HTML;

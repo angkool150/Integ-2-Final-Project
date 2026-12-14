@@ -1,5 +1,8 @@
 <?php
+
 declare(strict_types=1);
+
+date_default_timezone_set('Asia/Manila');
 
 /**
  * Security, session initialization, CSRF protection, and escaping utilities.

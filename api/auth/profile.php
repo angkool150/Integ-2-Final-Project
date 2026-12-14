@@ -5,9 +5,9 @@ require_once __DIR__ . '/../../includes/api.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $user = api_require_auth();
-$conn = Database::getInstance()->getConnection();
 
 try {
+    $conn = Database::getInstance()->getConnection();
     if ($method === 'GET') {
         $stmt = $conn->prepare('SELECT id, full_name, email, role, created_at FROM users WHERE id = :id LIMIT 1');
         $stmt->execute([':id' => $user['id']]);
@@ -41,12 +41,11 @@ try {
         if ($action === 'password') {
             $currentPassword = (string) ($body['current_password'] ?? '');
             $newPassword = (string) ($body['new_password'] ?? '');
-            $confirmPassword = (string) ($body['confirm_password'] ?? '');
 
             if ($currentPassword === '' || strlen($newPassword) < 8) {
                 json_error('Provide your current password and a new password of at least 8 characters.', 400);
             }
-            if ($confirmPassword !== '' && $newPassword !== $confirmPassword) {
+            if (array_key_exists('confirm_password', $body) && $newPassword !== (string) $body['confirm_password']) {
                 json_error('New passwords do not match.', 400);
             }
 
@@ -94,6 +93,9 @@ try {
         ]);
 
         refresh_session_user(['full_name' => $fullName, 'email' => $email]);
+        if (get_remembered_email() !== '') {
+            set_remember_email_cookie($email);
+        }
 
         json_response([
             'success' => true,

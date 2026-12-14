@@ -2358,6 +2358,7 @@ a:hover { text-decoration: underline; }
 }
 .mini-cal .cal-mute { color: #999999; }
 .mini-cal .cal-today { background: #E01A4F; color: #FFFFFF; font-weight: 700; }
+.mini-cal .cal-today.cal-has-event { box-shadow: inset 0 0 0 2px #FFFFFF, 0 0 0 2px #4C8DF1; }
 .mini-cal .cal-sch { background: #DCE9FD; color: #174A96; font-weight: 600; }
 .mini-cal .cal-done { background: #E8E8EA; color: #333333; }
 .cal-legend {

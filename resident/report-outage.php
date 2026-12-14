@@ -27,16 +27,20 @@ $ongoingByBarangay = [];
 foreach ($ongoingRows as $row) {
     $bid = (int) $row['barangay_id'];
     if (!isset($ongoingByBarangay[$bid])) {
+        $eTs = strtotime($row['end_datetime']);
+        $expectedBack = date('Y-m-d', $eTs) === date('Y-m-d')
+            ? date('g:i A', $eTs)
+            : date('M j, g:i A', $eTs);
         $ongoingByBarangay[$bid] = [
             'id' => (int) $row['id'],
             'barangay_name' => $row['barangay_name'],
             'title' => $row['title'],
             'type' => $row['announcement_type'],
-            'expected_back' => date('g:i A', strtotime($row['end_datetime'])),
+            'expected_back' => $expectedBack,
         ];
     }
 }
-$ongoingJson = json_encode($ongoingByBarangay, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+$ongoingJson = json_encode($ongoingByBarangay, JSON_FORCE_OBJECT | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 
 require __DIR__ . '/../includes/header.php';
 ?>

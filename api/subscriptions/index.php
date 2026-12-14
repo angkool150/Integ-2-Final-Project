@@ -5,9 +5,9 @@ require_once __DIR__ . '/../../includes/api.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $user = api_require_auth();
-$conn = Database::getInstance()->getConnection();
 
 try {
+    $conn = Database::getInstance()->getConnection();
     if ($method === 'GET') {
         if ($user['role'] === 'admin') {
             $sql = 'SELECT s.id, s.user_id, s.barangay_id, s.subscribed_at, u.full_name, u.email, b.barangay_name
@@ -110,7 +110,7 @@ try {
 
     json_error('Method not allowed. Use GET, POST, or DELETE.', 405);
 } catch (Throwable $e) {
-    if ($conn->inTransaction()) {
+    if (isset($conn) && $conn->inTransaction()) {
         $conn->rollBack();
     }
     error_log('Subscriptions API error: ' . $e->getMessage());

@@ -67,6 +67,11 @@ function api_verify_csrf(array $body = []): void
     }
 }
 
+function escape_like(string $value): string
+{
+    return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+}
+
 function validate_datetime(string $value): ?string
 {
     $normalized = str_replace('T', ' ', trim($value));

@@ -82,16 +82,23 @@ $extraScript = <<<'HTML'
     profileForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const btn = document.getElementById('saveProfileBtn');
+        const newName = profileForm.full_name.value.trim();
+        const newEmail = profileForm.email.value.trim();
         Abiso.setLoading(btn, true, 'Saving...');
         try {
             const res = await Abiso.api('api/auth/profile.php', {
                 method: 'PUT',
                 body: {
                     action: 'profile',
-                    full_name: profileForm.full_name.value.trim(),
-                    email: profileForm.email.value.trim(),
+                    full_name: newName,
+                    email: newEmail,
                 },
             });
+            const parts = newName.split(/\s+/).filter(Boolean);
+            const initials = parts.length ? ((parts[0][0] || '') + (parts.length > 1 ? (parts[parts.length - 1][0] || '') : '')).toUpperCase() : 'AB';
+            document.querySelectorAll('.topbar-user-pill .avatar').forEach((el) => { el.textContent = initials; });
+            const topbarName = document.querySelector('.topbar-user-name');
+            if (topbarName) topbarName.textContent = newName;
             Abiso.toast(res.message, 'success');
         } catch (err) {
             Abiso.toast(err.message, 'error');
@@ -102,6 +109,17 @@ $extraScript = <<<'HTML'
 
     passwordForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const cur = passwordForm.current_password.value;
+        const np = passwordForm.new_password.value;
+        const cp = passwordForm.confirm_password.value;
+        if (!cur || np.length < 8) {
+            Abiso.toast('Provide your current password and a new password of at least 8 characters.', 'error');
+            return;
+        }
+        if (np !== cp) {
+            Abiso.toast('New passwords do not match.', 'error');
+            return;
+        }
         const btn = document.getElementById('savePasswordBtn');
         Abiso.setLoading(btn, true, 'Updating...');
         try {
@@ -109,9 +127,9 @@ $extraScript = <<<'HTML'
                 method: 'PUT',
                 body: {
                     action: 'password',
-                    current_password: passwordForm.current_password.value,
-                    new_password: passwordForm.new_password.value,
-                    confirm_password: passwordForm.confirm_password.value,
+                    current_password: cur,
+                    new_password: np,
+                    confirm_password: cp,
                 },
             });
             passwordForm.reset();

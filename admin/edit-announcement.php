@@ -113,6 +113,7 @@ $extraScript = <<<'HTML'
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         alertBox.classList.add('is-hidden');
+        Abiso.showFieldErrors(form, {});
 
         const payload = {
             id: Number(form.id.value),
@@ -138,6 +139,7 @@ $extraScript = <<<'HTML'
         } catch (err) {
             alertBox.textContent = err.message;
             alertBox.classList.remove('is-hidden');
+            Abiso.showFieldErrors(form, err.errors);
             Abiso.setLoading(saveBtn, false);
         }
     });

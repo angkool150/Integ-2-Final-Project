@@ -63,12 +63,19 @@ if ($heroAdvisory) {
         $heroStatusText = $subscription
             ? 'Power is out in your barangay'
             : 'Ongoing power interruption in ' . $heroAdvisory['barangay_name'];
-        $heroSubText = 'until power is expected back, at ' . date('g:i A', $heroTargetTs);
+        $endTimeLabel = date('Y-m-d', $heroTargetTs) === date('Y-m-d')
+            ? date('g:i A', $heroTargetTs)
+            : date('M j, g:i A', $heroTargetTs);
+        $heroSubText = $heroTargetTs > time()
+            ? 'until power is expected back, at ' . $endTimeLabel
+            : 'Expected restoration (' . $endTimeLabel . ') has passed — restoration in progress';
     } else {
         $heroMode = $isEm ? 'emergency' : 'scheduled';
         $heroTargetTs = strtotime($heroAdvisory['start_datetime']);
         $heroStatusText = $isEm ? 'Upcoming emergency advisory' : 'Upcoming scheduled interruption';
-        $heroSubText = 'until interruption begins, on ' . date('M j \a\t g:i A', $heroTargetTs);
+        $heroSubText = $heroTargetTs > time()
+            ? 'until interruption begins, on ' . date('M j \a\t g:i A', $heroTargetTs)
+            : 'Scheduled start (' . date('M j \a\t g:i A', $heroTargetTs) . ') reached';
     }
 }
 
@@ -77,7 +84,7 @@ $diffSec = $heroTargetTs ? max(0, $heroTargetTs - $nowTs) : 0;
 $initHours = intdiv($diffSec, 3600);
 $initMins = intdiv($diffSec % 3600, 60);
 
-// Group announcements into Today and Tomorrow (6 AM - 8 PM timeline scale)
+// Group announcements into Today and Tomorrow (including multi-day & ongoing-from-yesterday spans)
 $todayYmd = date('Y-m-d');
 $tomorrowYmd = date('Y-m-d', strtotime('+1 day'));
 $todayBars = [];
@@ -86,9 +93,11 @@ $nextScheduled = null;
 
 foreach ($activeAnnouncements as $a) {
     $startYmd = date('Y-m-d', strtotime($a['start_datetime']));
-    if ($startYmd === $todayYmd) {
+    $endYmd = date('Y-m-d', strtotime($a['end_datetime']));
+    if (($startYmd <= $todayYmd && $endYmd >= $todayYmd) || $a['status'] === 'Ongoing') {
         $todayBars[] = $a;
-    } elseif ($startYmd === $tomorrowYmd) {
+    }
+    if ($startYmd <= $tomorrowYmd && $endYmd >= $tomorrowYmd) {
         $tomorrowBars[] = $a;
     }
     if ($nextScheduled === null && $a['announcement_type'] === 'Scheduled') {
@@ -96,8 +105,8 @@ foreach ($activeAnnouncements as $a) {
     }
 }
 
-// Helper to compute left% and width% on a 6:00 AM (360m) to 8:00 PM (1200m) scale (span = 840m)
-function timeline_bar_bounds(string $startDt, string $endDt): array
+// Compute left% and width% on a 6:00 AM (360m) to 8:00 PM (1200m) scale (span = 840m) without overflowing 100%
+function timeline_bar_bounds(string $startDt, string $endDt, string $rowYmd): array
 {
     $minStart = 6 * 60;  // 6:00 AM
     $maxEnd = 20 * 60;   // 8:00 PM
@@ -105,8 +114,11 @@ function timeline_bar_bounds(string $startDt, string $endDt): array
 
     $sTs = strtotime($startDt);
     $eTs = strtotime($endDt);
-    $sMin = ((int) date('G', $sTs)) * 60 + (int) date('i', $sTs);
-    $eMin = ((int) date('G', $eTs)) * 60 + (int) date('i', $eTs);
+    $sYmd = date('Y-m-d', $sTs);
+    $eYmd = date('Y-m-d', $eTs);
+
+    $sMin = $sYmd < $rowYmd ? $minStart : (((int) date('G', $sTs)) * 60 + (int) date('i', $sTs));
+    $eMin = $eYmd > $rowYmd ? $maxEnd : (((int) date('G', $eTs)) * 60 + (int) date('i', $eTs));
     if ($eMin <= $sMin) {
         $eMin = min($maxEnd, $sMin + 120);
     }
@@ -114,10 +126,20 @@ function timeline_bar_bounds(string $startDt, string $endDt): array
     $clampedS = max($minStart, min($maxEnd - 60, $sMin));
     $clampedE = max($clampedS + 60, min($maxEnd, $eMin));
 
-    $leftPct = (($clampedS - $minStart) / $span) * 100;
-    $widthPct = (($clampedE - $clampedS) / $span) * 100;
+    $widthPct = max(14.0, (($clampedE - $clampedS) / $span) * 100);
+    $leftPct = min((($clampedS - $minStart) / $span) * 100, 100.0 - $widthPct);
 
-    return [round($leftPct, 2), round(max(14, $widthPct), 2)];
+    return [round(max(0.0, $leftPct), 2), round(min(100.0, $widthPct), 2)];
+}
+
+function format_bar_range(string $startDt, string $endDt): string
+{
+    $sTs = strtotime($startDt);
+    $eTs = strtotime($endDt);
+    if (date('Y-m-d', $sTs) === date('Y-m-d', $eTs)) {
+        return date('g:i A', $sTs) . ' – ' . date('g:i A', $eTs);
+    }
+    return date('M j, g:i A', $sTs) . ' – ' . date('M j, g:i A', $eTs);
 }
 
 $nowMin = ((int) date('G')) * 60 + (int) date('i');
@@ -147,7 +169,8 @@ require __DIR__ . '/../includes/header.php';
 <div class="res-dash-stack">
     <!-- Hero Live Outage Countdown Banner -->
     <section class="outage-hero <?= $heroMode === 'scheduled' ? 'is-scheduled' : ($heroMode === 'clear' ? 'is-clear' : '') ?>"
-             data-countdown-target="<?= $heroTargetTs ? (int) $heroTargetTs : '' ?>">
+             data-countdown-target="<?= $heroTargetTs ? (int) $heroTargetTs : '' ?>"
+             data-countdown-ongoing="<?= ($heroAdvisory && $heroAdvisory['status'] === 'Ongoing') ? '1' : '0' ?>">
         <div>
             <div class="hero-status-pill">
                 <span class="status-dot" aria-hidden="true"></span>
@@ -156,8 +179,12 @@ require __DIR__ . '/../includes/header.php';
 
             <?php if ($heroAdvisory && $heroTargetTs): ?>
                 <div class="hero-countdown" id="heroCountdown" aria-live="polite">
-                    <span><span id="cdHours"><?= $initHours ?></span><span class="hero-countdown-unit">h</span></span>
-                    <span><span id="cdMins"><?= str_pad((string) $initMins, 2, '0', STR_PAD_LEFT) ?></span><span class="hero-countdown-unit">m</span></span>
+                    <?php if ($diffSec > 0): ?>
+                        <span><span id="cdHours"><?= $initHours ?></span><span class="hero-countdown-unit">h</span></span>
+                        <span><span id="cdMins"><?= str_pad((string) $initMins, 2, '0', STR_PAD_LEFT) ?></span><span class="hero-countdown-unit">m</span></span>
+                    <?php else: ?>
+                        <?= $heroAdvisory['status'] === 'Ongoing' ? 'In progress' : 'Starting now' ?>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="hero-countdown">All Clear</div>
@@ -219,9 +246,9 @@ require __DIR__ . '/../includes/header.php';
                     <?php if ($todayBars): ?>
                         <?php foreach ($todayBars as $bar): ?>
                             <?php
-                            [$leftPct, $widthPct] = timeline_bar_bounds($bar['start_datetime'], $bar['end_datetime']);
+                            [$leftPct, $widthPct] = timeline_bar_bounds($bar['start_datetime'], $bar['end_datetime'], $todayYmd);
                             $barCls = $bar['announcement_type'] === 'Emergency' ? 'tl-bar-em' : 'tl-bar-sch';
-                            $timeRange = date('g:i A', strtotime($bar['start_datetime'])) . ' – ' . date('g:i A', strtotime($bar['end_datetime']));
+                            $timeRange = format_bar_range($bar['start_datetime'], $bar['end_datetime']);
                             ?>
                             <a href="<?= e(base_url('resident/announcement-details.php?id=' . $bar['id'])) ?>"
                                class="tl-bar <?= $barCls ?>"
@@ -253,9 +280,9 @@ require __DIR__ . '/../includes/header.php';
                     <?php if ($tomorrowBars): ?>
                         <?php foreach ($tomorrowBars as $bar): ?>
                             <?php
-                            [$leftPct, $widthPct] = timeline_bar_bounds($bar['start_datetime'], $bar['end_datetime']);
+                            [$leftPct, $widthPct] = timeline_bar_bounds($bar['start_datetime'], $bar['end_datetime'], $tomorrowYmd);
                             $barCls = $bar['announcement_type'] === 'Emergency' ? 'tl-bar-em' : 'tl-bar-sch';
-                            $timeRange = date('g:i A', strtotime($bar['start_datetime'])) . ' – ' . date('g:i A', strtotime($bar['end_datetime']));
+                            $timeRange = format_bar_range($bar['start_datetime'], $bar['end_datetime']);
                             ?>
                             <a href="<?= e(base_url('resident/announcement-details.php?id=' . $bar['id'])) ?>"
                                class="tl-bar <?= $barCls ?>"
@@ -400,19 +427,28 @@ require __DIR__ . '/../includes/header.php';
 </div>
 
 <?php
-$extraScript = <<<'HTML'
+$prepScopeKey = 'abiso_prep_checklist_u' . (int) $user['id'] . '_' . $todayYmd;
+$prepScopeJson = json_encode($prepScopeKey);
+$extraScript = <<<HTML
 <script>
 (function () {
     // 1. Live ticking hero countdown
     const hero = document.querySelector('.outage-hero[data-countdown-target]');
     const targetSec = Number(hero?.dataset.countdownTarget || 0);
+    const isOngoingHero = hero?.dataset.countdownOngoing === '1';
+    const countdownEl = document.getElementById('heroCountdown');
     const hoursEl = document.getElementById('cdHours');
     const minsEl = document.getElementById('cdMins');
 
     function updateCountdown() {
-        if (!targetSec || !hoursEl || !minsEl) return;
+        if (!targetSec || !countdownEl) return;
         const nowSec = Math.floor(Date.now() / 1000);
-        const diff = Math.max(0, targetSec - nowSec);
+        const diff = targetSec - nowSec;
+        if (diff <= 0) {
+            countdownEl.textContent = isOngoingHero ? 'In progress' : 'Starting now';
+            return;
+        }
+        if (!hoursEl || !minsEl) return;
         const hrs = Math.floor(diff / 3600);
         const mins = Math.floor((diff % 3600) / 60);
         hoursEl.textContent = String(hrs);
@@ -423,8 +459,8 @@ $extraScript = <<<'HTML'
         setInterval(updateCountdown, 15000);
     }
 
-    // 2. Interactive preparedness checklist with localStorage persistence
-    const STORAGE_KEY = 'abiso_prep_checklist_v1';
+    // 2. Interactive preparedness checklist scoped per user & day
+    const STORAGE_KEY = {$prepScopeJson};
     const checks = Array.from(document.querySelectorAll('#prepList input[type="checkbox"]'));
     const counterEl = document.getElementById('prepCounter');
     const fillEl = document.getElementById('prepProgressFill');
@@ -448,8 +484,8 @@ $extraScript = <<<'HTML'
             }
             saved[cb.dataset.prepKey] = cb.checked;
         });
-        if (counterEl) counterEl.textContent = `${done} of ${checks.length} done`;
-        if (fillEl) fillEl.style.width = `${checks.length ? (done / checks.length) * 100 : 0}%`;
+        if (counterEl) counterEl.textContent = `\${done} of \${checks.length} done`;
+        if (fillEl) fillEl.style.width = `\${checks.length ? (done / checks.length) * 100 : 0}%`;
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
         } catch (_) {}

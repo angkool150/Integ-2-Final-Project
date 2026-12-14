@@ -12,9 +12,11 @@ $stats = ['barangays' => 0, 'residents' => 0, 'active' => 0];
 $liveAnnouncements = [];
 $barangays = [];
 $activeByBarangay = [];
+$dbAvailable = false;
 
 try {
     $conn = Database::getInstance()->getConnection();
+    $dbAvailable = true;
     $stats['barangays'] = (int) $conn->query('SELECT COUNT(*) FROM barangays')->fetchColumn();
     $stats['residents'] = (int) $conn->query("SELECT COUNT(*) FROM users WHERE role = 'resident'")->fetchColumn();
     $stats['active'] = (int) $conn->query("SELECT COUNT(*) FROM announcements WHERE status IN ('Upcoming','Ongoing')")->fetchColumn();
@@ -25,8 +27,8 @@ try {
                 a.start_datetime, a.end_datetime, a.status, b.barangay_name
          FROM announcements a
          INNER JOIN barangays b ON b.id = a.barangay_id
-         ORDER BY CASE WHEN a.status = 'Ongoing' THEN 0 WHEN a.status = 'Upcoming' THEN 1 ELSE 2 END,
-                  a.start_datetime ASC
+         ORDER BY CASE WHEN a.announcement_type = 'Emergency' AND a.status IN ('Ongoing','Upcoming') THEN 0 ELSE 1 END,
+                  a.created_at DESC
          LIMIT 6"
     )->fetchAll();
 
@@ -59,9 +61,12 @@ try {
             } else {
                 $headline = 'Upcoming on ' . date('M j', $sTs);
             }
+            $endLabel = ($sYmd === date('Y-m-d', $eTs))
+                ? date('g:i A', $eTs)
+                : date('M j, g:i A', $eTs);
             $activeByBarangay[$bid] = [
                 'headline' => $headline,
-                'detail' => date('M j, g:i A', $sTs) . ' – ' . date('g:i A', $eTs) . ' · ' . $row['title'],
+                'detail' => date('M j, g:i A', $sTs) . ' – ' . $endLabel . ' · ' . $row['title'],
                 'is_emergency' => ($row['announcement_type'] === 'Emergency'),
             ];
         }
@@ -81,7 +86,7 @@ if ($defaultCheckBid === 0 && !empty($barangays)) {
     $defaultCheckBid = (int) $barangays[0]['id'];
 }
 
-$checkerJson = json_encode($activeByBarangay, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+$checkerJson = json_encode($activeByBarangay, JSON_FORCE_OBJECT | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 
 require __DIR__ . '/includes/header.php';
 ?>
@@ -138,13 +143,17 @@ require __DIR__ . '/includes/header.php';
 
         <div class="land-checker" aria-label="Check your barangay status">
             <h3>Check your barangay</h3>
-            <select id="heroBarangayCheck" class="form-control" aria-label="Select barangay to check">
-                <?php foreach ($barangays as $b): ?>
-                    <?php $shortB = preg_replace('/^Barangay\s+/i', '', $b['barangay_name']); ?>
-                    <option value="<?= (int) $b['id'] ?>" <?= (int) $b['id'] === $defaultCheckBid ? 'selected' : '' ?>>
-                        <?= e($shortB) ?>
-                    </option>
-                <?php endforeach; ?>
+            <select id="heroBarangayCheck" class="form-control" aria-label="Select barangay to check" <?= (!$dbAvailable || empty($barangays)) ? 'disabled' : '' ?>>
+                <?php if ($dbAvailable && $barangays): ?>
+                    <?php foreach ($barangays as $b): ?>
+                        <?php $shortB = preg_replace('/^Barangay\s+/i', '', $b['barangay_name']); ?>
+                        <option value="<?= (int) $b['id'] ?>" <?= (int) $b['id'] === $defaultCheckBid ? 'selected' : '' ?>>
+                            <?= e($shortB) ?>
+                        </option>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <option value="">Unavailable</option>
+                <?php endif; ?>
             </select>
             <div id="heroCheckerResult" class="land-checker-result">
                 <strong>Checking status...</strong>
@@ -320,7 +329,9 @@ require __DIR__ . '/includes/header.php';
     <section class="land-cta-crimson">
         <h2>Ready to stay ahead of power interruptions?</h2>
         <p>Register in under a minute and pick your barangay.</p>
-        <a href="<?= e(base_url('register.php')) ?>" class="btn btn-white btn-lg" style="border-radius: 12px;">Create Resident Account</a>
+        <a href="<?= e($user ? dashboard_url_for_role($user['role']) : base_url('register.php')) ?>" class="btn btn-white btn-lg" style="border-radius: 12px;">
+            <?= $user ? 'Go to Dashboard' : 'Create Resident Account' ?>
+        </a>
     </section>
 </div>
 
@@ -367,8 +378,12 @@ $extraScript = <<<HTML
     function updateChecker() {
         if (!checkerSel || !checkerRes) return;
         const bid = Number(checkerSel.value || 0);
-        const info = activeMap[bid];
         checkerRes.classList.remove('is-em', 'is-clear');
+        if (bid <= 0) {
+            checkerRes.innerHTML = '<strong>Status unavailable</strong><small>Live advisory status could not be loaded right now.</small>';
+            return;
+        }
+        const info = activeMap[bid];
         if (!info) {
             checkerRes.classList.add('is-clear');
             checkerRes.innerHTML = '<strong>All clear</strong><small>No ongoing or upcoming interruptions listed.</small>';
@@ -385,8 +400,20 @@ $extraScript = <<<HTML
     const type = document.getElementById('pubFilterType');
     const list = document.getElementById('pubAnnouncementList');
 
+    function formatShortStart(isoString) {
+        if (!isoString) return '—';
+        const d = new Date(String(isoString).replace(' ', 'T'));
+        if (Number.isNaN(d.getTime())) return isoString;
+        return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
+
+    function truncateDesc(str) {
+        const s = String(str || '');
+        return s.length > 120 ? s.slice(0, 117) + '...' : s;
+    }
+
     async function loadPublicAnnouncements() {
-        const params = new URLSearchParams({ limit: '12' });
+        const params = new URLSearchParams({ limit: '6' });
         if (brgy.value) params.set('barangay_id', brgy.value);
         if (type.value) params.set('announcement_type', type.value);
 
@@ -417,10 +444,10 @@ $extraScript = <<<HTML
                                 </span>
                             </div>
                             <h4>\${Abiso.escapeHtml(a.title)}</h4>
-                            <small>\${Abiso.escapeHtml((a.description || '').slice(0, 120))}</small>
+                            <small>\${Abiso.escapeHtml(truncateDesc(a.description))}</small>
                         </div>
                         <div class="advisory-time">
-                            <strong>\${Abiso.escapeHtml(Abiso.formatDate(a.start_datetime))}</strong>
+                            <strong>\${Abiso.escapeHtml(formatShortStart(a.start_datetime))}</strong>
                             <small>\${Abiso.escapeHtml(a.barangay_name)}</small>
                         </div>
                     </article>

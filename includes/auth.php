@@ -10,10 +10,36 @@ require_once __DIR__ . '/../config/Database.php';
 
 function current_user(): ?array
 {
+    static $verifiedId = null;
+
     init_session();
     if (empty($_SESSION['user']['id'])) {
         return null;
     }
+
+    $uid = (int) $_SESSION['user']['id'];
+    if ($verifiedId !== $uid) {
+        try {
+            $conn = Database::getInstance()->getConnection();
+            $stmt = $conn->prepare('SELECT id, full_name, email, role FROM users WHERE id = :id LIMIT 1');
+            $stmt->execute([':id' => $uid]);
+            $row = $stmt->fetch();
+            if (!$row) {
+                logout_user();
+                return null;
+            }
+            $_SESSION['user'] = [
+                'id' => (int) $row['id'],
+                'full_name' => (string) $row['full_name'],
+                'email' => (string) $row['email'],
+                'role' => (string) $row['role'],
+            ];
+            $verifiedId = $uid;
+        } catch (Throwable $e) {
+            error_log('Session verification DB error: ' . $e->getMessage());
+        }
+    }
+
     return $_SESSION['user'];
 }
 

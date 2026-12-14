@@ -132,6 +132,11 @@ $extraScript = <<<'HTML'
             origEmail = newEmail;
             if (heroName) heroName.textContent = newName;
             if (heroEmail) heroEmail.textContent = newEmail;
+            const parts = newName.split(/\s+/).filter(Boolean);
+            const initials = parts.length ? ((parts[0][0] || '') + (parts.length > 1 ? (parts[parts.length - 1][0] || '') : '')).toUpperCase() : 'AB';
+            document.querySelectorAll('.profile-avatar-xl, .topbar-user-pill .avatar').forEach((el) => { el.textContent = initials; });
+            const topbarName = document.querySelector('.topbar-user-name');
+            if (topbarName) topbarName.textContent = newName;
             Abiso.toast(res.message, 'success');
         } catch (err) {
             Abiso.toast(err.message, 'error');
