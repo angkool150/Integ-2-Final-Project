@@ -172,10 +172,10 @@ try {
         ];
 
         // Trigger Observer Pattern to notify all residents subscribed to the affected barangay.
-        $notificationService = new NotificationService();
-        $notifiedCount = $notificationService->notifySubscribedResidents($announcementPayload);
+        $notificationService = new NotificationService(); // Create NotificationService (uses shared Singleton DB connection)
+        $notifiedCount = $notificationService->notifySubscribedResidents($announcementPayload); // Attach ResidentObservers for barangay & publish alert
 
-        $conn->commit();
+        $conn->commit(); // Commit announcement + all Observer-inserted notifications atomically
 
         json_response([
             'success' => true,
